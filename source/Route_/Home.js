@@ -1,4 +1,4 @@
-import { Texture, Assets, Container, Graphics, Sprite } from 'pixi.js';
+import { Container, Graphics, Assets, Texture, Sprite } from 'pixi.js';
 import { useExtend } from '@pixi/react';
 import { useShallow } from 'zustand/react/shallow';
 import { useMemo, useState, useEffect } from 'react';
@@ -6,31 +6,56 @@ import { useMemo, useState, useEffect } from 'react';
 import useStore from '#/component/useStore';
 
 const Entity = ({ displayDimension }) => {
-  const assetAliasCollection = useMemo(() => ['flowerTop', 'eggHead'], []);
+  /** @type {[string, string[]][]} */
+  const bundleDefinitionCollection = useMemo(
+    () => [
+      ['start-screen', ['flowerTop']],
+      ['game-screen', ['eggHead']]
+    ],
+    []
+  );
 
   useExtend({ Container, Graphics, Sprite });
 
-  const [assetAliasIndex, assetAliasIndexSet] = useState(0);
+  const [bundleDefinitionIndex, bundleDefinitionIndexSet] = useState(0);
 
   const [texture, textureSet] = useState(Texture.EMPTY);
 
   useEffect(() => {
-    Assets.add(
-      assetAliasCollection.map((alias) => ({
-        alias,
-        src: `/asset/image/${alias}.png`
-      }))
-    );
+    Assets.init({
+      manifest: {
+        bundles: bundleDefinitionCollection.map(
+          ([name, assetAliasCollection]) => ({
+            name,
+            assets: assetAliasCollection.map((alias) => ({
+              alias,
+              src: `/asset/image/${alias}.png`
+            }))
+          })
+        )
+      }
+    });
 
-    Assets.backgroundLoad(assetAliasCollection);
-  }, [assetAliasCollection]);
+    Assets.backgroundLoadBundle(
+      bundleDefinitionCollection.map(([name]) => name)
+    );
+  }, [bundleDefinitionCollection]);
 
   useEffect(() => {
-    Assets.load(assetAliasCollection[assetAliasIndex]).then(textureSet);
-  }, [assetAliasIndex, assetAliasCollection]);
+    const [name, assetAliasCollection] =
+      bundleDefinitionCollection[bundleDefinitionIndex];
+
+    Assets.loadBundle(name)
+      .then((bundleObject) =>
+        assetAliasCollection.map((alias) => bundleObject[alias])
+      )
+      .then(([texture]) => textureSet(texture));
+  }, [bundleDefinitionIndex, bundleDefinitionCollection]);
 
   const onPointerTapHandle = () =>
-    assetAliasIndexSet((assetAliasIndex) => Number(!assetAliasIndex));
+    bundleDefinitionIndexSet((bundleDefinitionIndex) =>
+      Number(!bundleDefinitionIndex)
+    );
 
   return (
     <pixiContainer
@@ -53,7 +78,7 @@ const Entity = ({ displayDimension }) => {
               ...(() => {
                 const { width, height } = texture;
 
-                const padding = 10;
+                const padding = 20;
 
                 return /** @type {const} */ ([
                   -(width * 0.5 + padding),
