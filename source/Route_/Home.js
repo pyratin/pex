@@ -7,7 +7,7 @@ import { useMemo, useRef, useState, useEffect } from 'react';
 import useStore from '#/component/useStore';
 
 const Entity = ({
-  entityDefinition: { index, scale, textureDimension, dimension, position },
+  entityDefinition: { scale, textureDimension, position, roration },
   textureCollection
 }) => {
   useExtend({ Container, Graphics, AnimatedSprite });
@@ -15,12 +15,14 @@ const Entity = ({
   const ref = useRef(/** @type {pixiJs.Container} */ (undefined));
 
   useEffect(() => {
-    textureCollection[0].texture !== Texture.EMPTY &&
-      /** @type {pixiJs.AnimatedSprite} */ (ref.current.getChildAt(1)).play();
+    textureCollection[0] !== Texture.EMPTY &&
+      /** @type {pixiJs.AnimatedSprite} */ (
+        ref.current.getChildAt(1)
+      ).gotoAndPlay(Math.floor(Math.random() * textureCollection.length));
   }, [textureCollection]);
 
   return (
-    <pixiContainer ref={ref} position={position}>
+    <pixiContainer ref={ref} position={position} rotation={roration}>
       <pixiGraphics
         draw={(graphics) =>
           graphics
@@ -37,19 +39,7 @@ const Entity = ({
                 ]);
               })()
             )
-            .rect(
-              ...(() => {
-                const { width, height } = dimension;
-
-                return /** @type {const} */ ([
-                  -width * 0.5,
-                  -height * 0.5,
-                  width,
-                  height
-                ]);
-              })()
-            )
-            .stroke({ width: 1, color: 0x0000ff, alignment: 1 })
+            .stroke({ width: 0, color: 0x00ff00, alignment: 1 })
         }
       />
 
@@ -57,125 +47,8 @@ const Entity = ({
         textures={textureCollection}
         anchor={0.5}
         scale={scale}
-        animationSpeed={!index ? 0.5 : 1}
+        animationSpeed={0.5}
       />
-    </pixiContainer>
-  );
-};
-
-const Container_ = ({ displayDimension }) => {
-  useExtend({ Container, Graphics });
-
-  const [textureCollection, textureCollectionSet] = useState(
-    /** @type {{ texture: pixiJs.Texture; time: number }[]} */ ([
-      { texture: Texture.EMPTY, time: 0 }
-    ])
-  );
-
-  useEffect(() => {
-    Assets.load('/asset/sprite/0123456789.json').then(
-      ({ textures, data: { frames } }) =>
-        textureCollectionSet(
-          Object.entries(textures).map(([key, texture]) => ({
-            texture,
-            time: frames[key].duration
-          }))
-        )
-    );
-  }, []);
-
-  const entityDefinitionCollection = useMemo(() => {
-    return Array.from({ length: 2 }).map((_, index, collection) => {
-      const scale = 2;
-
-      const textureDimension = (() => {
-        const [
-          {
-            texture: { width, height }
-          }
-        ] = textureCollection;
-
-        return Object.entries({ width, height }).reduce(
-          (memo, [key, value]) => ({
-            ...memo,
-            [key]: value * scale
-          }),
-          /** @type {{ width: number; height: number }} */ ({})
-        );
-      })();
-
-      const dimension = Object.entries(textureDimension).reduce(
-        (memo, [key, value]) => ({
-          ...memo,
-          [key]: value + 10 * 2
-        }),
-        /** @type {{ width: number; height: number }} */ ({})
-      );
-
-      const position = Object.entries({
-        x: index % collection.length,
-        y: 0
-      }).reduce((memo, [key, value], index) => {
-        const _value = Object.values(dimension)[index];
-
-        return {
-          ...memo,
-          [key]: value * (_value + 10) + _value * 0.5
-        };
-      }, /** @type {{ x: number; y: number }} */ ({}));
-
-      return {
-        index,
-        scale,
-        textureDimension,
-        dimension,
-        position
-      };
-    });
-  }, [textureCollection]);
-
-  const dimension = useMemo(() => {
-    const {
-      dimension: { width, height },
-      position: { x }
-    } = entityDefinitionCollection.at(-1);
-
-    return { width: x + width * 0.5, height };
-  }, [entityDefinitionCollection]);
-
-  return (
-    <pixiContainer
-      position={Object.values(displayDimension).reduce((memo, value, index) => {
-        const key = !index ? 'x' : 'y';
-
-        const _value = Object.values(dimension)[index];
-
-        return {
-          ...memo,
-          [key]: (value - _value) * 0.5
-        };
-      }, {})}
-    >
-      <pixiGraphics
-        draw={(graphics) =>
-          graphics
-            .clear()
-            .rect(
-              0,
-              0,
-              .../** @type {[number, number]} */ (Object.values(dimension))
-            )
-            .stroke({ width: 1, color: 0x00ff00, alignment: 1 })
-        }
-      />
-
-      {entityDefinitionCollection.map((entityDefinition) => (
-        <Entity
-          key={entityDefinition.index}
-          entityDefinition={entityDefinition}
-          textureCollection={textureCollection}
-        />
-      ))}
     </pixiContainer>
   );
 };
@@ -188,6 +61,57 @@ const Home = () => {
       displayDimension: dimension
     }))
   );
+
+  const [textureCollection, textureCollectionSet] = useState(
+    /** @type {pixiJs.Texture[]} */ ([Texture.EMPTY])
+  );
+
+  useEffect(() => {
+    Assets.load('/asset/sprite/mc.json').then(({ textures }) =>
+      textureCollectionSet(Object.values(textures))
+    );
+  }, []);
+
+  const entityDefinitionCollection = useMemo(() => {
+    return Array.from({ length: 50 }).map((_, index) => {
+      const scale = Math.random() + 1;
+
+      const textureDimension = (() => {
+        const [{ width, height }] = textureCollection;
+
+        return Object.entries({ width, height }).reduce(
+          (memo, [key, value]) => ({
+            ...memo,
+            [key]: value * scale
+          }),
+          /** @type {{ x: number; y: number }} */ ({})
+        );
+      })();
+
+      const dimension = textureDimension;
+
+      const position = Object.values(displayDimension).reduce(
+        (memo, value, index) => {
+          const key = !index ? 'x' : 'y';
+
+          return {
+            ...memo,
+            [key]: Math.random() * value
+          };
+        },
+        {}
+      );
+
+      return {
+        index,
+        scale,
+        textureDimension,
+        dimension,
+        position,
+        roration: Math.random() * (Math.PI * 2)
+      };
+    });
+  }, [textureCollection, displayDimension]);
 
   return (
     <pixiContainer>
@@ -206,7 +130,13 @@ const Home = () => {
         }
       />
 
-      <Container_ displayDimension={displayDimension} />
+      {entityDefinitionCollection.map((entityDefinition) => (
+        <Entity
+          key={entityDefinition.index}
+          entityDefinition={entityDefinition}
+          textureCollection={textureCollection}
+        />
+      ))}
     </pixiContainer>
   );
 };

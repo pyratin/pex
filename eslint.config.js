@@ -63,7 +63,8 @@ export default defineConfig([
         'error',
         { allowShortCircuit: true, allowTernary: true }
       ],
-      '@eslint-react/use-state': 'off'
+      '@eslint-react/use-state': 'off',
+      '@eslint-react/no-array-index-key': 'off'
     }
   }
 ]);
