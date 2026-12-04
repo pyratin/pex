@@ -1,49 +1,39 @@
-import { Assets, Texture, Container, Graphics, AnimatedSprite } from 'pixi.js';
-import * as pixiJs from 'pixi.js';
+import { Texture, Assets, Container, Graphics, Sprite } from 'pixi.js';
 import { useExtend } from '@pixi/react';
 import { useShallow } from 'zustand/react/shallow';
-import { useRef, useState, useEffect } from 'react';
-import gsap from 'gsap';
-import { PixiPlugin } from 'gsap/PixiPlugin';
-import { useGSAP } from '@gsap/react';
+import { useMemo, useState, useEffect } from 'react';
 
 import useStore from '#/component/useStore';
 
-gsap.registerPlugin(PixiPlugin, useGSAP);
-PixiPlugin.registerPIXI(pixiJs);
-
 const Entity = ({ displayDimension }) => {
-  useExtend({ Container, Graphics, AnimatedSprite });
+  const assetAliasCollection = useMemo(() => ['flowerTop', 'eggHead'], []);
 
-  const ref = useRef(/** @type {pixiJs.Container} */ (undefined));
+  useExtend({ Container, Graphics, Sprite });
 
-  const [textureCollection, textureCollectionSet] = useState(
-    /** @type {pixiJs.Texture[]} */ ([Texture.EMPTY])
-  );
+  const [assetAliasIndex, assetAliasIndexSet] = useState(0);
+
+  const [texture, textureSet] = useState(Texture.EMPTY);
 
   useEffect(() => {
-    Assets.load('/asset/sprite/fighter.json').then(({ textures }) =>
-      textureCollectionSet(Object.values(textures))
+    Assets.add(
+      assetAliasCollection.map((alias) => ({
+        alias,
+        src: `/asset/image/${alias}.png`
+      }))
     );
-  }, []);
+
+    Assets.backgroundLoad(assetAliasCollection);
+  }, [assetAliasCollection]);
 
   useEffect(() => {
-    textureCollection[0] !== Texture.EMPTY &&
-      /** @type {pixiJs.AnimatedSprite} */ (ref.current.getChildAt(1)).play();
-  }, [textureCollection]);
+    Assets.load(assetAliasCollection[assetAliasIndex]).then(textureSet);
+  }, [assetAliasIndex, assetAliasCollection]);
 
-  useEffect(() => {
-    gsap.to(ref.current, {
-      pixi: { angle: 360 },
-      duration: 10,
-      ease: 'none',
-      repeat: -1
-    });
-  }, []);
+  const onPointerTapHandle = () =>
+    assetAliasIndexSet((assetAliasIndex) => Number(!assetAliasIndex));
 
   return (
     <pixiContainer
-      ref={ref}
       position={Object.values(displayDimension).reduce(
         (memo, value, index) => ({
           ...memo,
@@ -51,6 +41,9 @@ const Entity = ({ displayDimension }) => {
         }),
         /** @type {{ x: number; y: number }} */ ({})
       )}
+      eventMode='static'
+      cursor='pointer'
+      onPointerTap={onPointerTapHandle}
     >
       <pixiGraphics
         draw={(graphics) =>
@@ -58,9 +51,9 @@ const Entity = ({ displayDimension }) => {
             .clear()
             .rect(
               ...(() => {
-                const [{ width, height }] = textureCollection;
+                const { width, height } = texture;
 
-                const padding = 20;
+                const padding = 10;
 
                 return /** @type {const} */ ([
                   -(width * 0.5 + padding),
@@ -74,11 +67,7 @@ const Entity = ({ displayDimension }) => {
         }
       />
 
-      <pixiAnimatedSprite
-        textures={textureCollection}
-        anchor={0.5}
-        animationSpeed={0.5}
-      />
+      <pixiSprite texture={texture} anchor={0.5} />
     </pixiContainer>
   );
 };
