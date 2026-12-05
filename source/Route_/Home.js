@@ -2,93 +2,149 @@ import {
   Container,
   Graphics,
   Texture,
-  Rectangle,
+  Assets,
   Sprite,
-  BlurFilter,
-  Assets
+  Rectangle
 } from 'pixi.js';
 import * as pixiJs from 'pixi.js';
-import { useExtend, useApplication } from '@pixi/react';
+import { useExtend } from '@pixi/react';
 import { useShallow } from 'zustand/react/shallow';
-import { useRef, useState, useEffect } from 'react';
+import { useMemo, useRef, useState, useEffect } from 'react';
+import gsap from 'gsap';
+import { PixiPlugin } from 'gsap/PixiPlugin';
+import { useGSAP } from '@gsap/react';
+import _ from 'lodash';
 
 import useStore from '#/component/useStore';
 
-const Background = ({ displayDimension }) => {
-  useExtend({ Sprite });
+gsap.registerPlugin(PixiPlugin, useGSAP);
+PixiPlugin.registerPIXI(pixiJs);
 
-  const [texture, textureSet] = useState(Texture.EMPTY);
+const rectangleGet = _.memoize(
+  ({ width, height }, { width: _width, height: _height }) => {
+    const padding = Math.max(width, height);
 
-  useEffect(() => {
-    Assets.load('/asset/image/bg_grass.jpg').then(textureSet);
-  }, []);
+    return new Rectangle(
+      -padding,
+      -padding,
+      _width + padding * 2,
+      _height + padding * 2
+    );
+  },
+  ({ width, height }, { width: _width, height: _height }) =>
+    `${width}-${height}--${_width}-${_height}`
+);
 
-  return <pixiSprite texture={texture} {...displayDimension} />;
-};
-
-const Entity = () => {
-  const radius = 90;
-
-  const blurStrength = 10;
-
-  const dimension = (radius + blurStrength) * 2;
-
-  const filters = [
-    new BlurFilter({
-      strength: blurStrength
-    })
-  ];
-
+const Entity = ({
+  entityDefinition: { dimension, position },
+  texture,
+  displayDimension
+}) => {
   useExtend({ Container, Graphics, Sprite });
-
-  const {
-    app: { renderer }
-  } = useApplication();
 
   const ref = useRef(/** @type {pixiJs.Container} */ (undefined));
 
-  const [texture, textureSet] = useState(Texture.EMPTY);
+  useGSAP(
+    () => {
+      const rotationDelta = Math.random() * 0.001 + 0.001;
 
-  useEffect(() => {
-    const element = ref.current.getChildAt(1);
+      const speed = Math.random() * 1 + 1;
 
-    textureSet(
-      renderer.generateTexture({
-        target: element,
-        frame: new Rectangle(0, 0, dimension, dimension)
-      })
-    );
+      const fn = () => {
+        const rotation = (() => {
+          const { rotation } = ref.current;
 
-    Object.assign(
-      element,
-      /** @type {pixiJs.GraphicsOptions} */ ({
-        visible: false
-      })
-    );
-  }, [dimension, renderer]);
+          return rotation + rotationDelta;
+        })();
+
+        const position = (() => {
+          const position = Object.entries(
+            (() => {
+              const {
+                position: { x, y }
+              } = ref.current;
+
+              return { x, y };
+            })()
+          ).reduce((memo, [key, value], index) => {
+            const operator = !index ? 'cos' : 'sin';
+
+            return {
+              ...memo,
+              [key]: value + Math[operator](rotation) * speed
+            };
+          }, /** @type {{ x: number; y: number }} */ ({}));
+
+          return {
+            ...position,
+            ...(() => {
+              const rectangle = rectangleGet(texture, displayDimension);
+
+              switch (true) {
+                case position.x < rectangle.x:
+                  return { x: position.x + rectangle.width };
+
+                case position.x > rectangle.x + rectangle.width:
+                  return { x: position.x - rectangle.width };
+
+                case position.y < rectangle.y:
+                  return { y: position.y + rectangle.height };
+
+                case position.y > rectangle.y + rectangle.height:
+                  return { y: position.y - rectangle.height };
+              }
+            })()
+          };
+        })();
+
+        Object.assign(
+          ref.current,
+          /** @type {pixiJs.ContainerOptions} */ ({
+            position,
+            rotation
+          })
+        );
+      };
+
+      texture !== Texture.EMPTY && gsap.ticker.add(fn);
+
+      return () => gsap.ticker.remove(fn);
+    },
+    { dependencies: [texture] }
+  );
 
   return (
-    <pixiContainer ref={ref}>
+    <pixiContainer
+      ref={ref}
+      position={position}
+      rotation={(() => Math.random() * (Math.PI * 2))()}
+    >
       <pixiGraphics
         draw={(graphics) =>
           graphics
             .clear()
-            .rect(0, 0, dimension, dimension)
+            .rect(
+              ...(() => {
+                const { width, height } = dimension;
+
+                return /** @type {const} */ ([
+                  -width * 0.5,
+                  -height * 0.5,
+                  width,
+                  height
+                ]);
+              })()
+            )
             .stroke({ width: 1, color: 0x00ff00, alignment: 1, alpha: 0 })
         }
       />
 
-      <pixiGraphics
-        draw={(graphics) =>
-          graphics
-            .clear()
-            .circle(dimension * 0.5, dimension * 0.5, radius)
-            .fill({ color: 0xffffff })
-        }
-        filters={filters}
+      <pixiSprite
+        texture={texture}
+        anchor={0.5}
+        rotation={Math.PI * 0.5}
+        tint={(() => Math.random() * 0xffffff)()}
       />
-
-      <pixiSprite texture={texture} />
     </pixiContainer>
   );
 };
@@ -102,44 +158,48 @@ const Home = () => {
     }))
   );
 
-  const ref = useRef(/** @type {pixiJs.Container} */ (undefined));
+  const [texture, textureSet] = useState(Texture.EMPTY);
 
   useEffect(() => {
-    ref.current.getChildAt(1).setMask({
-      mask: ref.current.getChildAt(2).getChildAt(2)
-    });
+    Assets.load('/asset/image/eggHead.png').then(textureSet);
   }, []);
 
-  /** @type {(event: pixiJs.FederatedPointerEvent) => void} */
-  const onPointerMoveHandle = ({ client, currentTarget }) => {
-    const element = currentTarget.getChildAt(2);
+  const entityDefinitionCollection = useMemo(() => {
+    return Array.from({ length: 20 }).map((_, index) => {
+      const dimension = (() => {
+        const { width, height } = texture;
 
-    Object.assign(
-      element,
-      /** @type {pixiJs.ContainerOptions} */ ({
-        position: Object.entries(client).reduce((memo, [key, value], index) => {
+        return { width, height };
+      })();
+
+      const position = Object.values(displayDimension).reduce(
+        (memo, value, index) => {
+          const key = !index ? 'x' : 'y';
+
           const _value = (() => {
-            const { width, height } = element;
+            const { width, height } = texture;
 
             return !index ? width : height;
           })();
 
           return {
             ...memo,
-            [key]: value - _value * 0.5
+            [key]: Math.random() * (value - _value) + _value * 0.5
           };
-        }, {})
-      })
-    );
-  };
+        },
+        /** @type {{ x: number; y: number }} */ ({})
+      );
+
+      return {
+        index,
+        dimension,
+        position
+      };
+    });
+  }, [texture, displayDimension]);
 
   return (
-    <pixiContainer
-      ref={ref}
-      eventMode='static'
-      cursor='pointer'
-      onPointerMove={onPointerMoveHandle}
-    >
+    <pixiContainer>
       <pixiGraphics
         draw={(graphics) =>
           graphics
@@ -154,9 +214,15 @@ const Home = () => {
             .stroke({ width: 1, color: 0xff0000, alignment: 1 })
         }
       />
-      <Background displayDimension={displayDimension} />
 
-      <Entity />
+      {entityDefinitionCollection.map((entityDefinition) => (
+        <Entity
+          key={entityDefinition.index}
+          entityDefinition={entityDefinition}
+          texture={texture}
+          displayDimension={displayDimension}
+        />
+      ))}
     </pixiContainer>
   );
 };
