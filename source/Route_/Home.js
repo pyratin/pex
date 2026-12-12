@@ -1,13 +1,4 @@
-import {
-  Container,
-  Graphics,
-  Texture,
-  Assets,
-  Sprite,
-  TextStyle,
-  CanvasTextMetrics,
-  Text
-} from 'pixi.js';
+import { Container, Graphics, Texture, Assets, Sprite } from 'pixi.js';
 import * as pixiJs from 'pixi.js';
 import { useExtend } from '@pixi/react';
 import { useShallow } from 'zustand/react/shallow';
@@ -15,7 +6,6 @@ import { useMemo, useRef, useState, useEffect } from 'react';
 import gsap from 'gsap';
 import { PixiPlugin } from 'gsap/PixiPlugin';
 import { useGSAP } from '@gsap/react';
-import 'pixi.js/advanced-blend-modes';
 
 import useStore from '#/component/useStore';
 
@@ -23,36 +13,17 @@ gsap.registerPlugin(PixiPlugin, useGSAP);
 PixiPlugin.registerPIXI(pixiJs);
 
 const Entity = ({
-  entityDefinition: { index, blendMode, dimension, position, textDimension },
-  textStyle
+  entityDefinition: { textureIndex, textureDimension, position },
+  textureCollection
 }) => {
-  useExtend({ Container, Graphics, Sprite, Text });
+  useExtend({ Container, Graphics, Sprite });
 
   const ref = useRef(/** @type {pixiJs.Container} */ (undefined));
 
-  const [textureCollection, textureCollectionSet] = useState(
-    Array(2).fill(Texture.EMPTY)
-  );
-
-  useEffect(() => {
-    const assetAliasCollection = ['panda', 'rainbow-gradient'];
-
-    Assets.load(
-      assetAliasCollection.map((alias) => ({
-        alias,
-        src: `/asset/image/${alias}.png`
-      }))
-    ).then((assetObject) =>
-      textureCollectionSet(
-        assetAliasCollection.map((alias) => assetObject[alias])
-      )
-    );
-  }, []);
-
   useGSAP(
     () => {
-      gsap.to(ref.current.getChildAt(1), {
-        pixi: { angle: 360 * [1, -1][index % 2] },
+      gsap.to(ref.current, {
+        pixi: { angle: 360 },
         duration: 10,
         ease: 'none',
         repeat: -1
@@ -69,196 +40,21 @@ const Entity = ({
             .clear()
             .rect(
               .../** @type {[number, number]} */ (
-                Array(2).fill(-dimension * 0.5)
+                Object.values(textureDimension).map((value) => -value * 0.5)
               ),
-              .../** @type {[number, number]} */ (Array(2).fill(dimension))
-            )
-            .fill({ color: 0xffffff })
-            .stroke({ width: 1, color: 0x000000, alignment: 1 })
-        }
-      />
-
-      <pixiSprite
-        texture={textureCollection[0]}
-        anchor={0.5}
-        {...Object.fromEntries(
-          ['width', 'height'].map((key) => [key, dimension * 0.75])
-        )}
-        position={{ x: 0, y: -dimension * 0.1 }}
-      />
-
-      <pixiSprite
-        texture={textureCollection[1]}
-        anchor={0.5}
-        {...Object.fromEntries(
-          ['width', 'height'].map((key) => [key, dimension])
-        )}
-        blendMode={blendMode}
-      />
-
-      <pixiContainer
-        position={{
-          x: 0,
-          y: dimension * 0.4
-        }}
-      >
-        <pixiGraphics
-          draw={(graphics) =>
-            graphics
-              .clear()
-              .rect(
-                .../** @type {[number, number]} */ (
-                  Object.values(textDimension).map((value) => -value * 0.5)
-                ),
-                .../** @type {[number, number]} */ (
-                  Object.values(textDimension)
-                )
+              .../** @type {[number, number]} */ (
+                Object.values(textureDimension)
               )
-              .fill({ color: 0xffffff })
-              .stroke({ width: 1, color: 0x000000, alignment: 1 })
-          }
-        />
-
-        <pixiText text={blendMode} anchor={0.5} style={textStyle} />
-      </pixiContainer>
-    </pixiContainer>
-  );
-};
-
-const Container_ = ({ displayDimension }) => {
-  useExtend({ Container, Graphics });
-
-  const { displayWidthMaximum } = useStore(
-    useShallow(({ displayDefinition: { widthMaximum, scaleFactor } }) => ({
-      displayWidthMaximum: widthMaximum,
-      displayScaleFactor: scaleFactor
-    }))
-  );
-
-  const dimension = useMemo(() => {
-    const { width } = displayDimension;
-
-    return Math.min(displayWidthMaximum, width);
-  }, [displayWidthMaximum, displayDimension]);
-
-  const displayScaleFactor = useMemo(
-    () => dimension / displayWidthMaximum,
-    [dimension, displayWidthMaximum]
-  );
-
-  const textStyle = useMemo(
-    () =>
-      new TextStyle({
-        fontFamily: 'Grandstander',
-        fontSize: 12 * displayScaleFactor,
-        fontWeight: 'bolder',
-        fill: 0x000000
-      }),
-    [displayScaleFactor]
-  );
-
-  const entityDefinitionCollection = useMemo(() => {
-    const rowColumnCount = 5;
-
-    const _dimension = dimension / rowColumnCount;
-
-    return Array.from({ length: rowColumnCount ** 2 }).map((_, index) => {
-      const blendMode = /** @type {pixiJs.BLEND_MODES} */ (
-        [
-          'normal',
-          'add',
-          'screen',
-          'darken',
-          'lighten',
-          'color-dodge',
-          'color-burn',
-          'linear-burn',
-          'linear-dodge',
-          'linear-light',
-          'hard-light',
-          'soft-light',
-          'pin-light',
-          'difference',
-          'exclusion',
-          'overlay',
-          'saturation',
-          'color',
-          'luminosity',
-          'add-npm',
-          'subtract',
-          'divide',
-          'vivid-light',
-          'hard-mix',
-          'negation'
-        ][index]
-      );
-
-      const position = Object.entries({
-        x: index % rowColumnCount,
-        y: Math.floor(index / rowColumnCount)
-      }).reduce(
-        (memo, [key, value]) => ({
-          ...memo,
-          [key]: value * _dimension + _dimension * 0.5
-        }),
-        {}
-      );
-
-      const textDimension = (() => {
-        const { width, height } = CanvasTextMetrics.measureText(
-          blendMode,
-          textStyle
-        );
-
-        return Object.entries({ width, height }).reduce(
-          (memo, [key, value], index) => ({
-            ...memo,
-            [key]: value + [5, 2][index] * displayScaleFactor * 2
-          }),
-          {}
-        );
-      })();
-
-      return {
-        index,
-        blendMode,
-        dimension: _dimension,
-        position,
-        textDimension
-      };
-    });
-  }, [dimension, textStyle]);
-
-  return (
-    <pixiContainer
-      position={Object.values(displayDimension).reduce((memo, value, index) => {
-        const key = ['x', 'y'][index];
-
-        return {
-          ...memo,
-          [key]: (value - dimension) * 0.5
-        };
-      }, {})}
-    >
-      <pixiGraphics
-        draw={(graphics) =>
-          graphics
-            .clear()
-            .rect(
-              .../** @type {[number, number]} */ (Array(2).fill(0)),
-              .../** @type {[number, number]} */ (Array(2).fill(dimension))
             )
-            .stroke({ width: 1, color: 0x00ff00, alignment: 1 })
+            .stroke({ width: 1, color: 0x00ff00, alignment: 1, alpha: 0 })
         }
       />
 
-      {entityDefinitionCollection.map((entityDefinition) => (
-        <Entity
-          key={entityDefinition.index}
-          entityDefinition={entityDefinition}
-          textStyle={textStyle}
-        />
-      ))}
+      <pixiSprite
+        texture={textureCollection[textureIndex]}
+        anchor={0.5}
+        tint={(() => Math.random() * 0xffffff)()}
+      />
     </pixiContainer>
   );
 };
@@ -272,36 +68,113 @@ const Home = () => {
     }))
   );
 
-  const [textLoadedFlag, textLoadedFlagSet] = useState(false);
+  const ref = useRef(/** @type {pixiJs.Container} */ (undefined));
+
+  const [textureCollection, textureCollectionSet] = useState([Texture.EMPTY]);
 
   useEffect(() => {
-    Assets.load({
-      alias: 'Grandstander',
-      src: '/asset/font/Grandstander-VariableFont_wght.ttf',
-      data: { family: 'Grandstander' }
-    }).then(() => textLoadedFlagSet(true));
+    Assets.load('/asset/sprite/monsters.json').then(({ textures }) =>
+      textureCollectionSet(Object.values(textures))
+    );
   }, []);
 
-  return (
-    textLoadedFlag && (
-      <pixiContainer>
-        <pixiGraphics
-          draw={(graphics) =>
-            graphics
-              .clear()
-              .rect(
-                .../** @type {[number, number]} */ (Array(2).fill(0)),
-                .../** @type {[number, number]} */ (
-                  Object.values(displayDimension)
-                )
-              )
-              .stroke({ width: 1, color: 0xff0000, alignment: 1 })
-          }
-        />
+  const entityDefinitionCollection = useMemo(() => {
+    return Array.from({ length: 100 }).map((_, index) => {
+      const textureIndex = index % textureCollection.length;
 
-        <Container_ displayDimension={displayDimension} />
-      </pixiContainer>
-    )
+      const textureDimension = (() => {
+        const { width, height } = textureCollection[textureIndex];
+
+        return { width, height };
+      })();
+
+      const position = Object.values(displayDimension).reduce(
+        (memo, value, index) => {
+          const key = ['x', 'y'][index];
+
+          const _value = Object.values(textureDimension)[index];
+
+          return {
+            ...memo,
+            [key]: (value - _value) * (0.5 - Math.random())
+          };
+        },
+        {}
+      );
+
+      return {
+        index,
+        textureIndex,
+        textureDimension,
+        position
+      };
+    });
+  }, [textureCollection, displayDimension]);
+
+  useGSAP(
+    () => {
+      /** @type {(_: number, __: number, frame: number) => object} */
+      const fn = (_, __, frame) =>
+        Object.assign(ref.current, {
+          rotation: frame * 0.01,
+          scale: Math.sin(frame * 0.01)
+        });
+
+      gsap.ticker.add(fn);
+
+      return () => gsap.ticker.remove(fn);
+    },
+    { dependencies: [] }
+  );
+
+  /** @type {(event: pixiJs.FederatedPointerEvent) => void} */
+  const onPointerTapHandle = (event) => {
+    event.stopPropagation();
+
+    const { currentTarget } = event;
+
+    currentTarget.cacheAsTexture(!currentTarget.isCachedAsTexture);
+  };
+
+  return (
+    <pixiContainer
+      ref={ref}
+      position={Object.values(displayDimension).reduce((memo, value, index) => {
+        const key = ['x', 'y'][index];
+
+        return {
+          ...memo,
+          [key]: value * 0.5
+        };
+      }, /** @type {{ x: number; y: number }} */ ({}))}
+      eventMode='static'
+      cursor='pointer'
+      onPointerTap={onPointerTapHandle}
+    >
+      <pixiGraphics
+        draw={(graphics) =>
+          graphics
+            .clear()
+            .rect(
+              .../** @type {[number, number]} */ (
+                Object.values(displayDimension).map((value) => -value * 0.5)
+              ),
+              .../** @type {[number, number]} */ (
+                Object.values(displayDimension)
+              )
+            )
+            .stroke({ width: 1, color: 0xff0000, alignment: 1, alpha: 0 })
+        }
+      />
+
+      {entityDefinitionCollection.map((entityDefinition) => (
+        <Entity
+          key={entityDefinition.index}
+          entityDefinition={entityDefinition}
+          textureCollection={textureCollection}
+        />
+      ))}
+    </pixiContainer>
   );
 };
 
