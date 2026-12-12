@@ -11,20 +11,12 @@ const displayDimensionGet = () => {
   return { width: innerWidth, height: innerHeight };
 };
 
-/** @type {(widthMaximum: number) => number} */
-const displayScaleFactorGet = (widthMaximum) => {
-  const { width } = displayDimensionGet();
-
-  return Math.min(width / widthMaximum, 1);
-};
-
 const displayDefinitionGet = () => {
   const widthMaximum = 707;
 
   return {
     widthMaximum,
-    dimension: displayDimensionGet(),
-    scaleFactor: displayScaleFactorGet(widthMaximum)
+    dimension: displayDimensionGet()
   };
 };
 
@@ -47,12 +39,9 @@ const onWindowResizeHandle = (set) =>
             current(displayDefinition)
           );
 
-          const { widthMaximum } = rest;
-
           return /** @type {ReturnType<typeof displayDefinitionGet>} */ ({
             ...rest,
-            dimension: displayDimensionGet(),
-            scaleFactor: displayScaleFactorGet(widthMaximum)
+            dimension: displayDimensionGet()
           });
         })(displayDefinition)
       });
