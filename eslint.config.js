@@ -59,6 +59,10 @@ export default defineConfig([
         'error',
         { ignoreRestSiblings: true }
       ],
+      '@typescript-eslint/no-unused-expressions': [
+        'warn',
+        { allowShortCircuit: true, allowTernary: true }
+      ],
       '@eslint-react/use-state': 'off'
     }
   }
