@@ -50,7 +50,7 @@ export default defineConfig([
             'GSAPTween',
             'GSAPTimeline',
             'GSAPAnimation',
-            'GSAPKeframeVars'
+            'GSAPKeyframeVars'
           ]
         }
       ],
