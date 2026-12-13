@@ -1,275 +1,183 @@
-import { Container, Graphics } from 'pixi.js';
+import { Container, Graphics, Texture, Assets, Sprite } from 'pixi.js';
 import * as pixiJs from 'pixi.js';
-import { useExtend } from '@pixi/react';
+import { useExtend, useApplication } from '@pixi/react';
 import { useShallow } from 'zustand/react/shallow';
-import React, { useMemo, useRef, useState, useEffect } from 'react';
-import ReactDomClient, { createRoot } from 'react-dom/client';
-import gsap from 'gsap';
-import { PixiPlugin } from 'gsap/PixiPlugin';
-import { useGSAP } from '@gsap/react';
+import { useMemo, useRef, useState, useEffect } from 'react';
 import niceColorPalettes from 'nice-color-palettes';
 
 import useStore from '#/component/useStore';
-import style from './index.module.scss';
-
-gsap.registerPlugin(PixiPlugin, useGSAP);
-PixiPlugin.registerPIXI(pixiJs);
 
 const palette = niceColorPalettes[0];
 
-const Grid = ({ displayDimension }) => {
-  useExtend({ Graphics });
+const dragDefinitionInitial = {
+  pointerId: undefined,
+  offset: { x: undefined, y: undefined }
+};
+
+const Entity = ({ entityDefinition: { position }, texture }) => {
+  useExtend({ Sprite });
+
+  const {
+    app: { stage, screen }
+  } = useApplication();
+
+  const ref = useRef(/** @type {pixiJs.Sprite} */ (undefined));
+
+  const dragDefinitionRef = useRef(dragDefinitionInitial);
+
+  useEffect(() => {
+    Object.assign(
+      stage,
+      /** @type {pixiJs.ContainerOptions} */ ({
+        eventMode: 'static',
+        hitArea: screen
+      })
+    );
+  }, [stage, screen]);
+
+  /** @type {(event: pixiJs.FederatedPointerEvent) => void} */
+  const onPointerMoveHandle = ({ pointerId, global }) => {
+    const {
+      current: { pointerId: _pointerId, offset }
+    } = dragDefinitionRef;
+
+    pointerId === _pointerId &&
+      Object.assign(
+        ref.current,
+        /** @type {pixiJs.SpriteOptions} */ ({
+          position: (() => {
+            const { x, y } = ref.current.parent.toLocal(global);
+
+            const { x: _x, y: _y } = offset;
+
+            return { x: x + _x, y: y + _y };
+          })()
+        })
+      );
+  };
+
+  /** @type {(event: pixiJs.FederatedPointerEvent) => void} */
+  const onPointerDownHandle = ({ pointerId, global, currentTarget }) => {
+    Object.assign(dragDefinitionRef, {
+      current: /** @type {typeof dragDefinitionInitial} */ ({
+        pointerId,
+        offset: (() => {
+          const {
+            position: { x, y }
+          } = currentTarget;
+
+          const { x: _x, y: _y } = currentTarget.parent.toLocal(global);
+
+          return { x: x - _x, y: y - _y };
+        })()
+      })
+    });
+
+    stage.on('pointermove', onPointerMoveHandle);
+
+    Object.assign(
+      currentTarget,
+      /** @type {pixiJs.SpriteOptions} */ ({
+        alpha: 0.75
+      })
+    );
+  };
+
+  /** @type {(event: pixiJs.FederatedPointerEvent) => void} */
+  const onPointerUpHandle = ({ pointerId, currentTarget }) => {
+    const {
+      current: { pointerId: _pointerId }
+    } = dragDefinitionRef;
+
+    pointerId === _pointerId &&
+      (() => {
+        Object.assign(dragDefinitionRef, { current: dragDefinitionInitial });
+
+        stage.off('pointermove', onPointerMoveHandle);
+
+        Object.assign(
+          currentTarget,
+          /** @type {pixiJs.SpriteOptions} */ ({
+            alpha: 1
+          })
+        );
+      })();
+  };
 
   return (
-    <pixiGraphics
-      draw={(graphics) => {
-        const gridDimension = 50;
-
-        /** @type {(index: number) => number} */
-        const gridOffsetGet = (index) => index * gridDimension;
-
-        const { width, height } = displayDimension;
-
-        graphics.clear();
-
-        Array.from({ length: Math.ceil(width / gridDimension) }).map(
-          (_, index) => {
-            const x = gridOffsetGet(index);
-
-            graphics.moveTo(x, 0).lineTo(x, height);
-          }
-        );
-
-        Array.from({ length: Math.ceil(height / gridDimension) }).map(
-          (_, index) => {
-            const y = gridOffsetGet(index);
-
-            graphics.moveTo(0, y).lineTo(width, y);
-          }
-        );
-
-        graphics.stroke({ width: 1, color: 0xcccccc });
-      }}
+    <pixiSprite
+      ref={ref}
+      texture={texture}
+      anchor={0.5}
+      position={position}
+      eventMode='static'
+      cursor='pointer'
+      onPointerDown={onPointerDownHandle}
+      onPointerUp={onPointerUpHandle}
+      onPointerUpOutside={onPointerUpHandle}
     />
-  );
-};
-
-const entityPosition = { x: 100, y: 100 };
-
-const entityDimension = { x: 150, y: 100 };
-
-const Entity = () => {
-  useExtend({ Container, Graphics });
-
-  const ref = useRef(/** @type {pixiJs.Container} */ (undefined));
-
-  useGSAP(
-    () => {
-      gsap.to(ref.current, {
-        pixi: { angle: 360 },
-        duration: 10,
-        ease: 'none',
-        repeat: -1
-      });
-    },
-    { dependencies: [] }
-  );
-
-  return (
-    <pixiContainer ref={ref} position={entityPosition}>
-      <pixiGraphics
-        draw={(graphics) =>
-          graphics
-            .rect(
-              .../** @type {[number, number]} */ (Array(2).fill(0)),
-              .../** @type {[number, number]} */ (
-                Object.values(entityDimension)
-              )
-            )
-            .fill({ color: palette[0] })
-            .stroke({ width: 4, color: 0x000000, alignment: 1 })
-        }
-      />
-
-      <pixiGraphics
-        draw={(graphics) =>
-          graphics
-            .clear()
-            .moveTo(-10, 0)
-            .lineTo(10, 0)
-            .moveTo(0, -10)
-            .lineTo(0, 10)
-            .stroke({ width: 4, color: 0xff0000 })
-        }
-      />
-    </pixiContainer>
-  );
-};
-
-const entityOriginPositionInitial = Object.values(entityDimension).reduce(
-  (memo, value, index) => {
-    const key = ['x', 'y'][index];
-
-    return {
-      ...memo,
-      [key]: value * 0.5
-    };
-  },
-  {}
-);
-
-const Control = ({
-  entityOriginToggleFlag,
-  entityOriginPosition,
-  entityOriginToggleFlagSet,
-  entityOriginPositionSet
-}) => {
-  const definitionCollection = ['x', 'y'].map((key, index) => ({
-    key,
-    value: Object.values(entityOriginPosition)[index],
-    max: Object.values(entityDimension)[index]
-  }));
-
-  return (
-    <div className={style.Control}>
-      <h3>Origin Adjust</h3>
-
-      <div>
-        <input
-          type='checkbox'
-          id='entityOriginToggleFlag'
-          className='check'
-          checked={entityOriginToggleFlag}
-          aria-label='...'
-          onChange={({ target: { checked } }) =>
-            entityOriginToggleFlagSet(checked)
-          }
-        />
-
-        <label htmlFor='entityOriginToggleFlag'>Use Origin</label>
-      </div>
-
-      <div>
-        {definitionCollection.map(({ key, value, max }) => (
-          <div key={key}>
-            <label htmlFor={key} className='form-label'>
-              {key}:
-            </label>
-
-            <div className='form-range'>
-              <input
-                type='range'
-                className='form-range-input'
-                id={key}
-                value={value}
-                min={0}
-                max={max}
-                step={5}
-                onChange={({ target: { valueAsNumber } }) =>
-                  entityOriginPositionSet(
-                    /** @type {(entityOriginPosition: object) => object} */
-                    (entityOriginPosition) => ({
-                      ...entityOriginPosition,
-                      [key]: valueAsNumber
-                    })
-                  )
-                }
-              />
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <button
-        className='btn btn-outline-secondary btn-sm'
-        onClick={() => entityOriginPositionSet(entityOriginPositionInitial)}
-      >
-        Reset
-      </button>
-    </div>
   );
 };
 
 const Home = () => {
   useExtend({ Container, Graphics });
 
-  const { displayDimension } = useStore(
+  const { displaDimension } = useStore(
     useShallow(({ displayDefinition: { dimension } }) => ({
-      displayDimension: dimension
+      displaDimension: dimension
     }))
   );
 
-  const ref = useRef(/** @type {pixiJs.Container} */ (undefined));
-
-  const rootRef = useRef(/** @type {ReactDomClient.Root} */ (undefined));
-
-  const [entityOriginToggleFlag, entityOriginToggleFlagSet] = useState(true);
-
-  const [entityOriginPosition, entityOriginPositionSet] = useState(
-    entityOriginPositionInitial
-  );
-
-  const key = useMemo(
-    () => ['origin', 'pivot'][Number(!entityOriginToggleFlag)],
-    [entityOriginToggleFlag]
-  );
+  const [texture, textureSet] = useState(Texture.EMPTY);
 
   useEffect(() => {
-    const entityElement = ref.current.getChildAt(2);
+    Assets.load('/asset/image/bunny.png').then((texture) => {
+      Object.assign(
+        texture.source,
+        /** @type {pixiJs.TextureSourceOptions} */ ({
+          scaleMode: 'nearest',
+          resolution: 1 / 3
+        })
+      );
 
-    Object.assign(
-      entityElement,
-      /** @type {pixiJs.ContainerOptions} */ ({
-        [key]: entityOriginPosition
-      })
-    );
+      /** @type {pixiJs.Texture} */ (texture).update();
 
-    Object.assign(
-      entityElement.getChildAt(1),
-      /** @type {pixiJs.GraphicsOptions} */ ({
-        position: entityOriginPosition
-      })
-    );
-  }, [key, entityOriginPosition]);
-
-  useEffect(() => {
-    const element = document.createElement('div');
-
-    document.body.appendChild(element);
-
-    Object.assign(
-      element.style,
-      /** @type {React.CSSProperties} */ ({
-        position: 'absolute',
-        top: 0,
-        right: 0
-      })
-    );
-
-    Object.assign(rootRef, { current: createRoot(element) });
-
-    const rootRefCurrent = rootRef.current;
-
-    return () => {
-      rootRefCurrent.unmount();
-
-      element.remove();
-    };
+      textureSet(texture);
+    });
   }, []);
 
-  useEffect(() => {
-    rootRef.current.render(
-      <Control
-        entityOriginToggleFlag={entityOriginToggleFlag}
-        entityOriginPosition={entityOriginPosition}
-        entityOriginToggleFlagSet={entityOriginToggleFlagSet}
-        entityOriginPositionSet={entityOriginPositionSet}
-      />
-    );
-  }, [entityOriginToggleFlag, entityOriginPosition]);
+  const entityDefinitionCollection = useMemo(() => {
+    const textureDimension = (() => {
+      const { width, height } = texture;
+
+      return { width, height };
+    })();
+
+    return Array.from({ length: 10 }).map((_, index) => {
+      const position = Object.values(displaDimension).reduce(
+        (memo, value, index) => {
+          const key = ['x', 'y'][index];
+
+          const _value = Object.values(textureDimension)[index];
+
+          return {
+            ...memo,
+            [key]: _value * 0.5 + (value - _value) * Math.random()
+          };
+        },
+        {}
+      );
+
+      return {
+        index,
+        textureDimension,
+        position
+      };
+    });
+  }, [texture, displaDimension]);
 
   return (
-    <pixiContainer ref={ref}>
+    <pixiContainer>
       <pixiGraphics
         draw={(graphics) =>
           graphics
@@ -277,29 +185,21 @@ const Home = () => {
             .rect(
               .../** @type {[number, number]} */ (Array(2).fill(0)),
               .../** @type {[number, number]} */ (
-                Object.values(displayDimension)
+                Object.values(displaDimension)
               )
             )
-            .fill({ color: 0xffffff })
+            .fill({ color: palette[0] })
             .stroke({ width: 1, color: 0xff0000, alignment: 1 })
         }
       />
 
-      <Grid displayDimension={displayDimension} />
-
-      <Entity key={key} />
-
-      <pixiGraphics
-        draw={(graphics) =>
-          graphics
-            .clear()
-            .circle(0, 0, 8)
-            .fill({ color: 0xff0000 })
-            .circle(0, 0, 3)
-            .fill({ color: 0xffffff })
-        }
-        position={entityPosition}
-      />
+      {entityDefinitionCollection.map((entityDefinition) => (
+        <Entity
+          key={entityDefinition.index}
+          entityDefinition={entityDefinition}
+          texture={texture}
+        />
+      ))}
     </pixiContainer>
   );
 };
