@@ -2,28 +2,74 @@ import { Container, Graphics, Texture, Assets, Sprite } from 'pixi.js';
 import * as pixiJs from 'pixi.js';
 import { useExtend, useApplication } from '@pixi/react';
 import { useShallow } from 'zustand/react/shallow';
-import { useMemo, useRef, useState, useEffect } from 'react';
-import niceColorPalettes from 'nice-color-palettes';
+import { useRef, useState, useEffect, useMemo } from 'react';
 
 import useStore from '#/component/useStore';
 
-const palette = niceColorPalettes[0];
+const controlStrokeWidth = 2;
+
+const Sprite_ = ({
+  scaleFactor,
+  texture,
+  controlDimension,
+  displayDimension
+}) => {
+  useExtend({ Sprite });
+
+  return (
+    <pixiSprite
+      texture={texture}
+      anchor={{ x: 0.5, y: 1 }}
+      position={(() => {
+        const { width, height } = displayDimension;
+
+        const { height: _height } = controlDimension;
+
+        return { x: width * 0.5, y: height - (_height + 10) };
+      })()}
+      {...(() => {
+        const { width, height } = texture;
+
+        return Object.entries({ width, height }).reduce(
+          (memo, [key, value]) => ({
+            ...memo,
+            [key]: scaleFactor * value + value
+          }),
+          {}
+        );
+      })()}
+    />
+  );
+};
 
 const dragDefinitionInitial = {
   pointerId: undefined,
   offset: { x: undefined, y: undefined }
 };
 
-const Entity = ({ entityDefinition: { position }, texture }) => {
-  useExtend({ Sprite });
+const Control = ({ controlDimension, displayDimension, scaleFactorSet }) => {
+  useExtend({ Container, Graphics });
 
   const {
     app: { stage, screen }
   } = useApplication();
 
-  const ref = useRef(/** @type {pixiJs.Sprite} */ (undefined));
+  const ref = useRef(/** @type {pixiJs.Container} */ (undefined));
 
   const dragDefinitionRef = useRef(dragDefinitionInitial);
+
+  useEffect(() => {
+    Object.assign(
+      ref.current.getChildAt(1),
+      /** @type {pixiJs.GraphicsOptions} */ ({
+        position: (() => {
+          const { width, height } = controlDimension;
+
+          return { x: (width - height) * 0.5, y: 0 };
+        })()
+      })
+    );
+  }, [controlDimension]);
 
   useEffect(() => {
     Object.assign(
@@ -42,18 +88,32 @@ const Entity = ({ entityDefinition: { position }, texture }) => {
     } = dragDefinitionRef;
 
     pointerId === _pointerId &&
-      Object.assign(
-        ref.current,
-        /** @type {pixiJs.SpriteOptions} */ ({
-          position: (() => {
-            const { x, y } = ref.current.parent.toLocal(global);
+      (() => {
+        const element = ref.current.getChildAt(1);
 
-            const { x: _x, y: _y } = offset;
+        Object.assign(
+          element,
+          /** @type {pixiJs.GraphicsOptions} */ ({
+            position: (() => {
+              const _x = (() => {
+                const { x } = element.parent.toLocal(global);
 
-            return { x: x + _x, y: y + _y };
-          })()
-        })
-      );
+                const { x: _x } = offset;
+
+                return x + _x;
+              })();
+
+              const { width, height } = controlDimension;
+
+              const x = Math.max(0, Math.min(_x, width - height));
+
+              scaleFactorSet((x / (width - height) - 0.5) * 2 + 1);
+
+              return { x, y: 0 };
+            })()
+          })
+        );
+      })();
   };
 
   /** @type {(event: pixiJs.FederatedPointerEvent) => void} */
@@ -63,28 +123,21 @@ const Entity = ({ entityDefinition: { position }, texture }) => {
         pointerId,
         offset: (() => {
           const {
-            position: { x, y }
+            position: { x }
           } = currentTarget;
 
-          const { x: _x, y: _y } = currentTarget.parent.toLocal(global);
+          const { x: _x } = currentTarget.parent.toLocal(global);
 
-          return { x: x - _x, y: y - _y };
+          return { x: x - _x };
         })()
       })
     });
 
     stage.on('pointermove', onPointerMoveHandle);
-
-    Object.assign(
-      currentTarget,
-      /** @type {pixiJs.SpriteOptions} */ ({
-        alpha: 0.75
-      })
-    );
   };
 
   /** @type {(event: pixiJs.FederatedPointerEvent) => void} */
-  const onPointerUpHandle = ({ pointerId, currentTarget }) => {
+  const onPointerUpHandle = ({ pointerId }) => {
     const {
       current: { pointerId: _pointerId }
     } = dragDefinitionRef;
@@ -94,41 +147,81 @@ const Entity = ({ entityDefinition: { position }, texture }) => {
         Object.assign(dragDefinitionRef, { current: dragDefinitionInitial });
 
         stage.off('pointermove', onPointerMoveHandle);
-
-        Object.assign(
-          currentTarget,
-          /** @type {pixiJs.SpriteOptions} */ ({
-            alpha: 1
-          })
-        );
       })();
   };
 
   return (
-    <pixiSprite
+    <pixiContainer
       ref={ref}
-      texture={texture}
-      anchor={0.5}
-      position={position}
-      eventMode='static'
-      cursor='pointer'
-      onPointerDown={onPointerDownHandle}
-      onPointerUp={onPointerUpHandle}
-      onPointerUpOutside={onPointerUpHandle}
-    />
+      position={(() => {
+        const { width, height } = displayDimension;
+
+        const { width: _width, height: _height } = controlDimension;
+
+        return { x: (width - _width) * 0.5, y: height - _height };
+      })()}
+    >
+      <pixiGraphics
+        draw={(graphics) =>
+          graphics
+            .clear()
+            .rect(
+              .../** @type {[number, number]} */ (Array(2).fill(0)),
+              .../** @type {[number, number]} */ (
+                Object.values(controlDimension)
+              )
+            )
+            .stroke({
+              width: controlStrokeWidth,
+              color: 0xffffff,
+              alignment: 1
+            })
+        }
+      />
+
+      <pixiGraphics
+        draw={(graphics) =>
+          graphics
+            .clear()
+            .rect(
+              ...(() => {
+                const { height } = controlDimension;
+
+                const _height = height - controlStrokeWidth * 2;
+
+                return /** @type {const} */ ([
+                  controlStrokeWidth,
+                  controlStrokeWidth,
+                  _height,
+                  _height
+                ]);
+              })()
+            )
+            .fill({ color: 0xffffff })
+            .stroke({ width: 1, color: 0x000000, alignment: 1 })
+        }
+        eventMode='static'
+        cursor='pointer'
+        onPointerDown={onPointerDownHandle}
+        onPointerUp={onPointerUpHandle}
+        onPointerUpOutside={onPointerUpHandle}
+      />
+    </pixiContainer>
   );
 };
 
-const Home = () => {
-  useExtend({ Container, Graphics });
+const Container_ = ({ displayDimension }) => {
+  const controlDimension = useMemo(() => {
+    const height = 24;
 
-  const { displaDimension } = useStore(
-    useShallow(({ displayDefinition: { dimension } }) => ({
-      displaDimension: dimension
-    }))
-  );
+    return { width: height * (height * 0.5), height };
+  }, []);
+
+  useExtend({ Container });
 
   const [texture, textureSet] = useState(Texture.EMPTY);
+
+  const [scaleFactor, scaleFactorSet] = useState(1);
 
   useEffect(() => {
     Assets.load('/asset/image/bunny.png').then((texture) => {
@@ -146,35 +239,37 @@ const Home = () => {
     });
   }, []);
 
-  const entityDefinitionCollection = useMemo(() => {
-    const textureDimension = (() => {
-      const { width, height } = texture;
+  return (
+    <pixiContainer
+      position={{
+        x: 0,
+        y: -100
+      }}
+    >
+      <Sprite_
+        scaleFactor={scaleFactor}
+        texture={texture}
+        controlDimension={controlDimension}
+        displayDimension={displayDimension}
+      />
 
-      return { width, height };
-    })();
+      <Control
+        controlDimension={controlDimension}
+        displayDimension={displayDimension}
+        scaleFactorSet={scaleFactorSet}
+      />
+    </pixiContainer>
+  );
+};
 
-    return Array.from({ length: 10 }).map((_, index) => {
-      const position = Object.values(displaDimension).reduce(
-        (memo, value, index) => {
-          const key = ['x', 'y'][index];
+const Home = () => {
+  useExtend({ Container, Graphics });
 
-          const _value = Object.values(textureDimension)[index];
-
-          return {
-            ...memo,
-            [key]: _value * 0.5 + (value - _value) * Math.random()
-          };
-        },
-        {}
-      );
-
-      return {
-        index,
-        textureDimension,
-        position
-      };
-    });
-  }, [texture, displaDimension]);
+  const { displayDimension } = useStore(
+    useShallow(({ displayDefinition: { dimension } }) => ({
+      displayDimension: dimension
+    }))
+  );
 
   return (
     <pixiContainer>
@@ -185,21 +280,14 @@ const Home = () => {
             .rect(
               .../** @type {[number, number]} */ (Array(2).fill(0)),
               .../** @type {[number, number]} */ (
-                Object.values(displaDimension)
+                Object.values(displayDimension)
               )
             )
-            .fill({ color: palette[0] })
             .stroke({ width: 1, color: 0xff0000, alignment: 1 })
         }
       />
 
-      {entityDefinitionCollection.map((entityDefinition) => (
-        <Entity
-          key={entityDefinition.index}
-          entityDefinition={entityDefinition}
-          texture={texture}
-        />
-      ))}
+      <Container_ displayDimension={displayDimension} />
     </pixiContainer>
   );
 };
