@@ -1,133 +1,51 @@
 import { Container, Graphics } from 'pixi.js';
 import * as pixiJs from 'pixi.js';
 import { useExtend } from '@pixi/react';
-import { DropShadowFilter } from 'pixi-filters';
 import { useShallow } from 'zustand/react/shallow';
 import { useMemo, useRef } from 'react';
 import gsap from 'gsap';
 import { PixiPlugin } from 'gsap/PixiPlugin';
+import Physics2DPlugin from 'gsap/Physics2DPlugin';
 import { useGSAP } from '@gsap/react';
-import niceColorPalettes from 'nice-color-palettes';
 
 import useStore from '#/component/useStore';
 
-gsap.registerPlugin(PixiPlugin, useGSAP);
+gsap.registerPlugin(PixiPlugin, Physics2DPlugin, useGSAP);
 PixiPlugin.registerPIXI(pixiJs);
 
-const palette = niceColorPalettes[0];
+const ParticleEntity = ({
+  particleEntity: { index, radius, position, color }
+}) => {
+  useExtend({ Graphics });
 
-const Entity = ({ entityDefinition: { dimension, position } }) => {
-  const filters = useMemo(
-    () => [
-      new DropShadowFilter({
-        offset: { x: 0, y: 10 },
-        blur: 4,
-        alpha: 0.5,
-        antialias: true
-      })
-    ],
-    []
-  );
-
-  useExtend({ Container, Graphics });
-
-  return (
-    <pixiContainer position={position}>
-      <pixiGraphics
-        draw={(graphics) =>
-          graphics
-            .clear()
-            .roundRect(
-              .../** @type {[number, number]} */ (
-                Array(2).fill(-dimension * 0.5)
-              ),
-              .../** @type {[number, number]} */ (Array(2).fill(dimension)),
-              8
-            )
-            .fill({ color: palette[3] })
-            .stroke({ width: 4, color: 0xffffff, alignment: 1 })
-        }
-        filters={filters}
-      />
-    </pixiContainer>
-  );
-};
-
-const Container_ = ({ displayDimension }) => {
-  useExtend({ Container, Graphics });
-
-  const entityDefinitionCollection = useMemo(() => {
-    const dimension = 100;
-
-    return Array.from({ length: 4 }).map((_, index, collection) => {
-      const position = Object.entries({
-        x: index % collection.length,
-        y: 0
-      }).reduce((memo, [key, value]) => {
-        return {
-          ...memo,
-          [key]: value * (dimension + 40) + dimension * 0.5
-        };
-      }, /** @type {{ x: number; y: number }} */ ({}));
-
-      return {
-        index,
-        dimension,
-        position
-      };
-    });
-  }, []);
-
-  const dimension = useMemo(() => {
-    const {
-      dimension,
-      position: { x }
-    } = entityDefinitionCollection.at(-1);
-
-    return { width: x + dimension * 0.5, y: dimension };
-  }, [entityDefinitionCollection]);
-
-  const ref = useRef(/** @type {pixiJs.Container} */ (undefined));
+  const ref = useRef(/** @type {pixiJs.Graphics} */ (undefined));
 
   useGSAP(
     () => {
-      gsap.to(ref.current.children, {
-        keyframes: /** @type {GSAPKeyframeVars} */ ({
-          y: [0, 80, -10, 30, 0].map((value) => value + 50),
-          ease: 'none',
-          easeEach: 'power2.inOut'
-        }),
-        rotation: 180 * pixiJs.DEG_TO_RAD,
-        duration: 5,
-        stagger: 0.2,
+      gsap.to(ref.current, {
+        pixi: { scale: 0.1, alpha: 0 },
+        physics2D: {
+          velocity: 'random(100, 300)',
+          angle: 'random(-80, -100)',
+          gravity: 100
+        },
+        duration: 'random(2, 6)',
         repeat: -1,
-        ease: 'elastic'
+        delay: index * -0.2,
+        ease: 'power1.out'
       });
     },
     { dependencies: [] }
   );
 
   return (
-    <pixiContainer
+    <pixiGraphics
       ref={ref}
-      position={Object.values(displayDimension).reduce((memo, value, index) => {
-        const key = ['x', 'y'][index];
-
-        const _value = Object.values(dimension)[index];
-
-        return {
-          ...memo,
-          [key]: (value - _value) * 0.5
-        };
-      }, {})}
-    >
-      {entityDefinitionCollection.map((entityDefinition) => (
-        <Entity
-          key={entityDefinition.index}
-          entityDefinition={entityDefinition}
-        />
-      ))}
-    </pixiContainer>
+      draw={(graphics) =>
+        graphics.clear().circle(0, 0, radius).stroke({ color })
+      }
+      position={position}
+    />
   );
 };
 
@@ -139,6 +57,23 @@ const Home = () => {
       displayDimension: dimension
     }))
   );
+
+  const particleEntityCollection = useMemo(() => {
+    return Array.from({ length: 160 }).map((_, index, collection) => {
+      const indexNormalized = index / (collection.length - 1);
+
+      return {
+        index,
+        radius: gsap.utils.random(5, 40),
+        position: (() => {
+          const { width, height } = displayDimension;
+
+          return { x: indexNormalized * width, y: height + 10 };
+        })(),
+        color: `hsl(${indexNormalized * 300}, 100%, 50%)`
+      };
+    });
+  }, [displayDimension]);
 
   return (
     <pixiContainer>
@@ -152,12 +87,16 @@ const Home = () => {
                 Object.values(displayDimension)
               )
             )
-            .fill({ color: palette[0] })
             .stroke({ width: 1, color: 0xff0000, alignment: 1 })
         }
       />
 
-      <Container_ displayDimension={displayDimension} />
+      {particleEntityCollection.map((particleEntity) => (
+        <ParticleEntity
+          key={particleEntity.index}
+          particleEntity={particleEntity}
+        />
+      ))}
     </pixiContainer>
   );
 };
