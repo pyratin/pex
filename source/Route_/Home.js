@@ -1,174 +1,157 @@
-import { Container, Graphics } from 'pixi.js';
-import * as pixijs from 'pixi.js';
+import {
+  Container,
+  Graphics,
+  Texture,
+  Assets,
+  PerspectiveMesh,
+  Rectangle
+} from 'pixi.js';
+import * as pixiJs from 'pixi.js';
 import { useExtend } from '@pixi/react';
-import { DropShadowFilter } from 'pixi-filters';
 import { useShallow } from 'zustand/react/shallow';
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, useState, useEffect } from 'react';
 import gsap from 'gsap';
 import { PixiPlugin } from 'gsap/PixiPlugin';
-import Physics2DPlugin from 'gsap/Physics2DPlugin';
 import { useGSAP } from '@gsap/react';
 import niceColorPalettes from 'nice-color-palettes';
 
 import useStore from '#/component/useStore';
 
-gsap.registerPlugin(PixiPlugin, Physics2DPlugin, useGSAP);
-PixiPlugin.registerPIXI(pixijs);
+/** @import {Tuple as TupleType} from '#/type/tuple' */
 
-const timelineIdCollection = ['cannon', 'bulletCollection'];
+gsap.registerPlugin(PixiPlugin, useGSAP);
+PixiPlugin.registerPIXI(pixiJs);
 
 const palette = niceColorPalettes[0];
 
-/**
- * @type {(props: {
- *   timelineRef: { current: GSAPTimeline };
- *   position: object;
- *   filters: object;
- * }) => object}
- */
-const Cannon = ({ timelineRef, position, filters }) => {
-  useExtend({ Graphics });
-
-  const ref = useRef(/** @type {pixijs.Graphics} */ (undefined));
-
-  useGSAP(
-    () => {
-      const timeline = /** @type {GSAPTimeline} */ (
-        timelineRef.current.getById(timelineIdCollection[0])
-      );
-
-      const angle = 20;
-
-      const duration = 0.5;
-
-      const ease = 'power1.inOut';
-
-      timeline
-        .to(ref.current, { pixi: { angle: -angle }, duration, ease })
-        .to(ref.current, {
-          pixi: { angle: 20 },
-          duration: duration * 2,
-          ease,
-          repeat: 3,
-          yoyo: true
-        })
-        .to(ref.current, { pixi: { angle: 0 }, duration, ease });
-    },
-    { dependencies: [] }
+const cornerGet = (
+  { current: { x, y } },
+  { x0, y0, x1, y1, x2, y2, x3, y3 }
+) => {
+  const [cosX, sinX, cosY, sinY] = [x, y].flatMap((value) =>
+    ['cos', 'sin'].map((operator) => Math[operator](value))
   );
 
-  return (
-    <pixiGraphics
-      ref={ref}
-      draw={(graphics) =>
-        graphics
-          .clear()
-          .roundPoly(0, 0, 50, 3, 10)
-          .fill({ color: palette[3] })
-          .stroke({ width: 4, color: 0xffffff, alignment: 1 })
-      }
-      position={position}
-      filters={filters}
-    />
-  );
+  return [
+    { x: x0, y: y0 },
+    { x: x1, y: y1 },
+    { x: x2, y: y2 },
+    { x: x3, y: y3 }
+  ].flatMap(({ x, y }) => {
+    const _x = cosY * x;
+
+    const z = sinY * x;
+
+    const _y = cosX * y - sinX * z;
+
+    const _z = cosX * z + sinX * y;
+
+    return [_x, _y].map((value) => value * (400 / (400 + _z)));
+  });
 };
 
-const Bullet = ({ filters }) => {
-  useExtend({ Graphics });
+const Entity = ({ displayDimension }) => {
+  useExtend({ PerspectiveMesh });
 
-  const ref = useRef(/** @type {pixijs.Graphics} */ (undefined));
+  const ref = useRef(/** @type {pixiJs.PerspectiveMesh} */ (undefined));
 
-  useGSAP(
-    () => {
-      gsap.set(ref.current, { pixi: { scale: 'random(0.4, 0.6)', alpha: 0 } });
-    },
-    { dependencies: [] }
-  );
+  const rotationRef = useRef({ x: 0, y: 0 });
 
-  return (
-    <pixiGraphics
-      ref={ref}
-      draw={(graphics) =>
-        graphics.clear().circle(0, 0, 30).fill({ color: 0xffffff })
-      }
-      filters={filters}
-    />
-  );
-};
+  const gsapQuickToDefinitionRef = useRef(undefined);
 
-/**
- * @type {(props: {
- *   timelineRef: { current: GSAPTimeline };
- *   position: object;
- *   filters: object;
- * }) => object}
- */
-const BulletCollection = ({ timelineRef, position, filters }) => {
-  useExtend({ Container });
+  const [texture, textureSet] = useState(Texture.EMPTY);
 
-  const ref = useRef(/** @type {pixijs.Container} */ (undefined));
+  const textureDimension = useMemo(() => {
+    const { width, height } = texture;
 
-  useGSAP(
-    () => {
-      const timeline = /** @type {GSAPTimeline} */ (
-        timelineRef.current.getById(timelineIdCollection[1])
+    return { width, height };
+  }, [texture]);
+
+  const cornerDefinition = useMemo(() => {
+    const [x, y] = Object.values(textureDimension).map((value) => value * 0.5);
+
+    return { x0: -x, y0: -y, x1: x, y1: -y, x2: x, y2: y, x3: -x, y3: y };
+  }, [textureDimension]);
+
+  useEffect(() => {
+    Assets.load('/asset/image/eggHead.png').then(textureSet);
+  }, []);
+
+  useEffect(() => {
+    const onUpdate = () =>
+      ref.current.setCorners(
+        .../** @type {TupleType<number, 8>} */ (
+          cornerGet(rotationRef, cornerDefinition)
+        )
       );
 
-      const duration = timelineRef.current
-        .getById(timelineIdCollection[0])
-        .duration();
+    Object.assign(gsapQuickToDefinitionRef, {
+      current: Object.fromEntries(
+        ['x', 'y'].map((key) => [
+          key,
+          gsap.quickTo(rotationRef.current, key, {
+            duration: 0.4,
+            ease: 'power3.out',
+            onUpdate
+          })
+        ])
+      )
+    });
+  }, [cornerDefinition]);
 
-      const elementCollection = ref.current.children;
+  /** @type {(event: pixiJs.FederatedPointerEvent) => void} */
+  const onPointerMoveHandle = ({ global, currentTarget }) => {
+    const { x, y } = currentTarget.toLocal(global);
 
-      timeline
-        .to(elementCollection, {
-          pixi: { alpha: 1 },
-          duration: 0.2,
-          stagger: { amount: duration }
-        })
-        .to(
-          elementCollection,
-          {
-            physics2D: {
-              velocity: 'random(600, 860)',
-              angle: () =>
-                270 +
-                Number(
-                  gsap.getProperty(ref.current.parent.getChildAt(1), 'angle')
-                ),
-              gravity: 600
-            },
-            duration,
-            stagger: { amount: duration }
-          },
-          0
-        );
-    },
-    { dependencies: [] }
-  );
+    Object.entries({ x: y, y: x })
+      .map(([key, value], index) => [
+        key,
+        (value / (Object.values(textureDimension).reverse()[index] * 0.5)) * 0.4
+      ])
+      .map(([key, value]) => gsapQuickToDefinitionRef.current[key](value));
+  };
+
+  const onPointerOutHandle = () =>
+    ['x', 'y'].map((key) => gsapQuickToDefinitionRef.current[key](0));
 
   return (
-    <pixiContainer ref={ref} position={position}>
-      {Array.from({ length: 40 }).map((_, index) => (
-        <Bullet key={index} filters={filters} />
-      ))}
-    </pixiContainer>
+    texture !== Texture.EMPTY && (
+      <pixiPerspectiveMesh
+        ref={ref}
+        texture={texture}
+        verticesX={20}
+        verticesY={20}
+        {...cornerDefinition}
+        position={
+          /** @type {{ x: number; y: number }} */ (
+            Object.fromEntries(
+              Object.values(displayDimension).map((value, index) => [
+                ['x', 'y'][index],
+                value * 0.5
+              ])
+            )
+          )
+        }
+        hitArea={
+          new Rectangle(
+            .../** @type {TupleType<number, 2>} */ (
+              Object.values(cornerDefinition).slice(0, 2)
+            ),
+            .../** @type {TupleType<number, 2>} */ (
+              Object.values(textureDimension)
+            )
+          )
+        }
+        eventMode='static'
+        cursor='pointer'
+        onPointerMove={onPointerMoveHandle}
+        onPointerOut={onPointerOutHandle}
+      />
+    )
   );
 };
 
 const Home = () => {
-  const filters = useMemo(
-    () => [
-      new DropShadowFilter({
-        offset: { x: 0, y: 10 },
-        blur: 4,
-        alpha: 0.5,
-        antialias: true
-      })
-    ],
-    []
-  );
-
   useExtend({ Container, Graphics });
 
   const { displayDimension } = useStore(
@@ -177,24 +160,6 @@ const Home = () => {
     }))
   );
 
-  const position = useMemo(() => {
-    const { width, height } = displayDimension;
-
-    return { x: width * 0.5, y: height - 125 };
-  }, [displayDimension]);
-
-  const timelineRef = useRef(
-    (() => {
-      const timeline = gsap.timeline();
-
-      timelineIdCollection.map((id) => timeline.add(gsap.timeline({ id })));
-
-      return timeline;
-    })()
-  );
-
-  const onPointerTapHandle = () => timelineRef.current.restart();
-
   return (
     <pixiContainer>
       <pixiGraphics
@@ -202,26 +167,17 @@ const Home = () => {
           graphics
             .clear()
             .rect(
-              .../** @type {[number, number]} */ (Array(2).fill(0)),
-              .../** @type {[number, number]} */ (
+              .../** @type {TupleType<number, 2>} */ (Array(2).fill(0)),
+              .../** @type {TupleType<number, 2>} */ (
                 Object.values(displayDimension)
               )
             )
             .fill({ color: palette[0] })
             .stroke({ width: 1, color: 0xff0000, alignment: 1 })
         }
-        eventMode='static'
-        cursor='pointer'
-        onPointerTap={onPointerTapHandle}
       />
 
-      <Cannon timelineRef={timelineRef} position={position} filters={filters} />
-
-      <BulletCollection
-        timelineRef={timelineRef}
-        position={position}
-        filters={filters}
-      />
+      <Entity displayDimension={displayDimension} />
     </pixiContainer>
   );
 };
