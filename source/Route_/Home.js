@@ -7,6 +7,7 @@ import niceColorPalettes from 'nice-color-palettes';
 
 import useStore from '#/store/useStore';
 import usePerspectiveMesh from '#/hook/usePerspectiveMesh';
+import Edition, { EDITION } from '#/shader/Edition';
 
 /** @import {Tuple as TupleType} from '#/type/tuple' */
 
@@ -38,6 +39,7 @@ const Entity = ({ displayDimension }) => {
 
   const filters = useMemo(
     () => [
+      new Edition(EDITION.FOLIO),
       ...perspectiveMesh.filters,
       new DropShadowFilter({
         offset: { x: 5, y: 10 },
