@@ -336,7 +336,10 @@ const fragments = [
   negativeFragment
 ];
 
-/** Balatro-style card edition filter (`0`: Folio, `1`: Holographic, `2`: Polychrome, `3`: Negative). */
+/**
+ * Balatro-style card edition filter (`0`: Folio, `1`: Holographic, `2`:
+ * Polychrome, `3`: Negative).
+ */
 class Edition extends Filter {
   /** @param {number} [edition] - Edition index (`0` to `3`). */
   constructor(edition = EDITION.FOLIO) {
@@ -392,7 +395,6 @@ class Edition extends Filter {
   }
 
   /**
-   * Advances time and updates the effect vector each rendered frame.
    * @param {FilterSystem} filterManager - Active PixiJS filter system.
    * @param {Texture} input - Input render texture.
    * @param {RenderSurface} output - Output render surface.
