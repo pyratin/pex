@@ -5,7 +5,7 @@ import * as pixiLayout from '@pixi/layout';
 import { LayoutContainer } from '@pixi/layout/components';
 import * as pixiJs from 'pixi.js';
 
-import useStore from '#/component/useStore';
+import useStore from '#/store/useStore';
 import Stats_ from './Stats_';
 
 const LayoutContainer_ = ({ displayDimension, children }) => {
