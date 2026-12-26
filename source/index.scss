@@ -1,0 +1,18 @@
+@use 'bootstrap/scss/bootstrap';
+
+body {
+  overflow: hidden;
+
+  #stats {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    z-index: 1000;
+
+    > canvas {
+      width: max(100px, 10vw, 10vh);
+      height: max(60px, 6vh, 6vw);
+      user-select: none;
+    }
+  }
+}

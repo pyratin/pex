@@ -1,0 +1,15 @@
+{
+  "compilerOptions": {
+    "strict": false,
+    "noEmit": true,
+    "checkJs": true,
+    "lib": ["esnext", "dom"],
+    "noUncheckedSideEffectImports": false,
+    "jsx": "react-jsx",
+    "skipLibCheck": true,
+    "paths": {
+      "#/*": ["./source/*"]
+    }
+  },
+  "exclude": ["./target/"]
+}
