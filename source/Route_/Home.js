@@ -1,23 +1,22 @@
 import { useExtend } from '@pixi/react';
-import * as pixiJs from 'pixi.js';
-import { Container, Texture, Assets, AnimatedSprite, Graphics } from 'pixi.js';
 import { useShallow } from 'zustand/react/shallow';
-import { useMemo, useRef, useState, useEffect } from 'react';
-import gsap from 'gsap';
-import { PixiPlugin } from 'gsap/PixiPlugin';
-import { useGSAP } from '@gsap/react';
+import * as pixiJs from 'pixi.js';
+import { Container, Texture, Assets, Sprite, Graphics } from 'pixi.js';
+import { useMemo, useState, useEffect } from 'react';
+import niceColorPalettes from 'nice-color-palettes';
 
 import useStore from '#/store/useStore';
 
 /** @import {Tuple as TupleType} from '#/type/tuple' */
 
-gsap.registerPlugin(PixiPlugin, useGSAP);
-PixiPlugin.registerPIXI(pixiJs);
+const assetAliasCollection = ['flowerTop', 'eggHead'];
+
+const palette = niceColorPalettes[0];
 
 const Entity = () => {
   const padding = 20;
 
-  useExtend({ Container, AnimatedSprite, Graphics });
+  useExtend({ Container, Sprite, Graphics });
 
   const { displayDimension } = useStore(
     useShallow(({ displayDefinition: { dimension } }) => ({
@@ -25,44 +24,37 @@ const Entity = () => {
     }))
   );
 
-  const ref = useRef(/** @type {pixiJs.Container} */ (undefined));
+  const [assetAliasIndex, assetAliasIndexSet] = useState(0);
 
-  const [textureCollection, textureCollectionSet] = useState([Texture.EMPTY]);
+  const [texture, textureSet] = useState(Texture.EMPTY);
 
-  const dimension = useMemo(() => {
-    const [{ width, height }] = /** @type {pixiJs.Texture[]} */ (
-      textureCollection
-    );
+  const textureDimension = useMemo(() => {
+    const { width, height } = texture;
 
     return { width, height };
-  }, [textureCollection]);
+  }, [texture]);
 
   useEffect(() => {
-    Assets.load('/asset/sprite/fighter.json').then(({ textures }) =>
-      textureCollectionSet(Object.values(textures))
+    Assets.add(
+      assetAliasCollection.map((alias) => ({
+        alias,
+        src: `/asset/image/${alias}.png`
+      }))
     );
+
+    Assets.backgroundLoad(assetAliasCollection);
   }, []);
 
   useEffect(() => {
-    textureCollection[0] !== Texture.EMPTY &&
-      /** @type {pixiJs.AnimatedSprite} */ (ref.current.getChildAt(1)).play();
-  }, [textureCollection]);
+    Assets.load(assetAliasCollection[assetAliasIndex]).then(textureSet);
+  }, [assetAliasIndex]);
 
-  useGSAP(
-    () => {
-      gsap.to(ref.current, {
-        pixi: { angle: 360 },
-        duration: 10,
-        ease: 'none',
-        repeat: -1
-      });
-    },
-    { dependencies: [] }
-  );
+  /** @type {(event: pixiJs.FederatedPointerEvent) => void} */
+  const onPointerTapHandle = () =>
+    assetAliasIndexSet((assetAliasIndex) => Number(!assetAliasIndex));
 
   return (
     <pixiContainer
-      ref={ref}
       position={
         /** @type {{ x: number; y: number }} */ (
           Object.fromEntries(
@@ -73,6 +65,9 @@ const Entity = () => {
           )
         )
       }
+      eventMode='static'
+      cursor='pointer'
+      onPointerTap={onPointerTapHandle}
     >
       <pixiGraphics
         draw={(graphics) =>
@@ -80,32 +75,51 @@ const Entity = () => {
             .clear()
             .rect(
               .../** @type {TupleType<number, 2>} */ (
-                Object.values(dimension).map(
+                Object.values(textureDimension).map(
                   (value) => -(value * 0.5 + padding)
                 )
               ),
               .../** @type {TupleType<number, 2>} */ (
-                Object.values(dimension).map((value) => value + padding * 2)
+                Object.values(textureDimension).map(
+                  (value) => value + padding * 2
+                )
               )
             )
-            .stroke({ width: 1, color: 0xff0000, alignment: 1 })
+            .fill({ color: palette[1] })
+            .stroke({ width: 1, color: 0x00ff00, alignment: 1 })
         }
       />
 
-      <pixiAnimatedSprite
-        textures={textureCollection}
-        anchor={0.5}
-        animationSpeed={0.5}
-      />
+      <pixiSprite texture={texture} anchor={0.5} />
     </pixiContainer>
   );
 };
 
 const Home = () => {
-  useExtend({ Container });
+  useExtend({ Container, Graphics });
+
+  const { displayDimension } = useStore(
+    useShallow(({ displayDefinition: { dimension } }) => ({
+      displayDimension: dimension
+    }))
+  );
 
   return (
     <pixiContainer>
+      <pixiGraphics
+        draw={(graphics) =>
+          graphics
+            .rect(
+              .../** @type {TupleType<number, 2>} */ ([0, 0]),
+              .../** @type {TupleType<number, 2>} */ (
+                Object.values(displayDimension)
+              )
+            )
+            .fill({ color: palette[0] })
+            .stroke({ width: 1, color: 0xff0000, alignment: 1 })
+        }
+      />
+
       <Entity />
     </pixiContainer>
   );
