@@ -1,54 +1,24 @@
 import { useExtend } from '@pixi/react';
 import { useShallow } from 'zustand/react/shallow';
 import * as pixiJs from 'pixi.js';
-import { Container, Graphics, Texture, Assets, Sprite } from 'pixi.js';
-import { useMemo, useRef, useState, useEffect } from 'react';
-import gsap from 'gsap';
-import { PixiPlugin } from 'gsap/PixiPlugin';
-import { useGSAP } from '@gsap/react';
+import { Container, Graphics } from 'pixi.js';
+import { useRef, useEffect } from 'react';
 import niceColorPalettes from 'nice-color-palettes';
 
 import useStore from '#/store/useStore';
 
-/** @import {Tuple as TupleType} from '#/type/tuple' */
-
-gsap.registerPlugin(PixiPlugin, useGSAP);
-PixiPlugin.registerPIXI(pixiJs);
+/**
+ * @import {
+ *   Tuple,
+ *   Tuple as TupleType
+ * } from '#/type/tuple'
+ */
 
 const palette = niceColorPalettes[0];
 
-const Entity = ({
-  entityDefinition: { textureIndex, position },
-  textureCollection
-}) => {
-  useExtend({ Container, Sprite });
+const Entity = () => {
+  const dimension = 300;
 
-  const ref = useRef(/** @type {pixiJs.Container} */ (undefined));
-
-  useGSAP(
-    () => {
-      gsap.to(ref.current, {
-        pixi: { angle: 360 },
-        duration: 5,
-        ease: 'none',
-        repeat: -1
-      });
-    },
-    { dependencies: [] }
-  );
-
-  return (
-    <pixiContainer ref={ref} position={position}>
-      <pixiSprite
-        texture={textureCollection[textureIndex]}
-        anchor={0.5}
-        tint={(() => Math.random() * 0xffffff)()}
-      />
-    </pixiContainer>
-  );
-};
-
-const Home = () => {
   useExtend({ Container, Graphics });
 
   const { displayDimension } = useStore(
@@ -59,69 +29,12 @@ const Home = () => {
 
   const ref = useRef(/** @type {pixiJs.Container} */ (undefined));
 
-  const [textureCollection, textureCollectionSet] = useState([Texture.EMPTY]);
-
-  const entityDefinitionCollection = useMemo(() => {
-    return Array.from({ length: 100 }).map((_, index) => {
-      const textureIndex = index % textureCollection.length;
-
-      const texture = textureCollection[textureIndex];
-
-      const textureDimension = (() => {
-        const { width, height } = texture;
-
-        return { width, height };
-      })();
-
-      const position = Object.fromEntries(
-        Object.values(displayDimension).map((value, index) => {
-          const _value = Object.values(textureDimension)[index];
-
-          return [['x', 'y'][index], (value - _value) * (-0.5 + Math.random())];
-        })
-      );
-
-      return {
-        index,
-        textureIndex,
-        position
-      };
-    });
-  }, [textureCollection, displayDimension]);
-
   useEffect(() => {
-    Assets.load('/asset/sprite/monsters.json').then(({ textures }) =>
-      textureCollectionSet(Object.values(textures))
-    );
+    /** @type {pixiJs.Graphics} */ (ref.current.getChildAt(0)).setMask({
+      mask: ref.current.getChildAt(1),
+      inverse: true
+    });
   }, []);
-
-  useGSAP(
-    () => {
-      /** @type {(_: number, __: number, frame: number) => object} */
-      const fn = (_, __, frame) =>
-        Object.assign(
-          ref.current,
-          /** @type {pixiJs.ContainerOptions} */ ({
-            scale: Math.sin(frame * 0.01),
-            rotation: frame * 0.01
-          })
-        );
-
-      gsap.ticker.add(fn);
-
-      return () => gsap.ticker.remove(fn);
-    },
-    { dependencies: [] }
-  );
-
-  /** @type {(event: pixiJs.FederatedPointerEvent) => void} */
-  const onPointerTapHandle = (event) => {
-    event.stopPropagation();
-
-    const { currentTarget } = event;
-
-    currentTarget.cacheAsTexture(!currentTarget.isCachedAsTexture);
-  };
 
   return (
     <pixiContainer
@@ -136,9 +49,6 @@ const Home = () => {
           )
         )
       }
-      eventMode='static'
-      cursor='pointer'
-      onPointerTap={onPointerTapHandle}
     >
       <pixiGraphics
         draw={(graphics) =>
@@ -146,8 +56,49 @@ const Home = () => {
             .clear()
             .rect(
               .../** @type {TupleType<number, 2>} */ (
-                Object.values(displayDimension).map((value) => -value * 0.5)
+                Array(2).fill(-dimension * 0.5)
               ),
+              .../** @type {TupleType<number, 2>} */ (Array(2).fill(dimension))
+            )
+            .fill({ color: palette[1] })
+            .stroke({ width: 1, color: 0x00ff00, alignment: 1 })
+        }
+      />
+
+      <pixiGraphics
+        draw={(graphics) =>
+          graphics
+            .clear()
+            .star(
+              .../** @type {TupleType<number, 2>} */ (Array(2).fill(0)),
+              5,
+              dimension * 0.4
+            )
+            .fill({ color: palette[2] })
+            .stroke({ width: 1, color: 0x0000ff, alignment: 1 })
+        }
+      />
+    </pixiContainer>
+  );
+};
+
+const Home = () => {
+  useExtend({ Container, Graphics });
+
+  const { displayDimension } = useStore(
+    useShallow(({ displayDefinition: { dimension } }) => ({
+      displayDimension: dimension
+    }))
+  );
+
+  return (
+    <pixiContainer>
+      <pixiGraphics
+        draw={(graphics) =>
+          graphics
+            .clear()
+            .rect(
+              .../** @type {Tuple<number, 2>} */ ([0, 0]),
               .../** @type {TupleType<number, 2>} */ (
                 Object.values(displayDimension)
               )
@@ -157,13 +108,7 @@ const Home = () => {
         }
       />
 
-      {entityDefinitionCollection.map((entityDefinition) => (
-        <Entity
-          key={entityDefinition.index}
-          entityDefinition={entityDefinition}
-          textureCollection={textureCollection}
-        />
-      ))}
+      <Entity />
     </pixiContainer>
   );
 };
