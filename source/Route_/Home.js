@@ -1,25 +1,23 @@
-import { useExtend } from '@pixi/react';
-import { useShallow } from 'zustand/react/shallow';
+import { useExtend, useApplication } from '@pixi/react';
 import * as pixiJs from 'pixi.js';
-import { Container, Graphics } from 'pixi.js';
-import { useRef, useEffect } from 'react';
-import niceColorPalettes from 'nice-color-palettes';
+import {
+  Container,
+  Graphics,
+  BlurFilter,
+  Texture,
+  Rectangle,
+  Sprite,
+  Assets
+} from 'pixi.js';
+import { useShallow } from 'zustand/react/shallow';
+import { useRef, useState, useEffect } from 'react';
 
 import useStore from '#/store/useStore';
 
-/**
- * @import {
- *   Tuple,
- *   Tuple as TupleType
- * } from '#/type/tuple'
- */
+/** @import {Tuple as TupleType} from '#/type/tuple' */
 
-const palette = niceColorPalettes[0];
-
-const Entity = () => {
-  const dimension = 300;
-
-  useExtend({ Container, Graphics });
+const Sprite_ = () => {
+  useExtend({ Sprite });
 
   const { displayDimension } = useStore(
     useShallow(({ displayDefinition: { dimension } }) => ({
@@ -27,57 +25,71 @@ const Entity = () => {
     }))
   );
 
-  const ref = useRef(/** @type {pixiJs.Container} */ (undefined));
+  const [texture, textureSet] = useState(Texture.EMPTY);
 
   useEffect(() => {
-    /** @type {pixiJs.Graphics} */ (ref.current.getChildAt(0)).setMask({
-      mask: ref.current.getChildAt(1),
-      inverse: true
-    });
+    Assets.load('/asset/image/bg_grass.jpg').then(textureSet);
   }, []);
 
-  return (
-    <pixiContainer
-      ref={ref}
-      position={
-        /** @type {{ x: number; y: number }} */ (
-          Object.fromEntries(
-            Object.values(displayDimension).map((value, index) => [
-              ['x', 'y'][index],
-              value * 0.5
-            ])
-          )
+  return <pixiSprite texture={texture} {...displayDimension} />;
+};
+
+const Entity = () => {
+  const radius = 90;
+
+  const blurFilterStrength = 10;
+
+  const dimension = (radius + blurFilterStrength) * 2;
+
+  useExtend({ Container, Graphics, Sprite });
+
+  const {
+    app: { renderer }
+  } = useApplication();
+
+  const ref = useRef(/** @type {pixiJs.Container} */ (undefined));
+
+  const [texture, textureSet] = useState(Texture.EMPTY);
+
+  useEffect(() => {
+    const element = ref.current.getChildAt(0);
+
+    textureSet(
+      renderer.generateTexture({
+        target: element,
+        frame: new Rectangle(
+          .../** @type {TupleType<number, 2>} */ (Array(2).fill(0)),
+          .../** @type {TupleType<number, 2>} */ (Array(2).fill(dimension))
         )
-      }
-    >
+      })
+    );
+
+    Object.assign(
+      element,
+      /** @type {pixiJs.GraphicsOptions} */ ({
+        visible: false
+      })
+    );
+  }, [dimension, renderer]);
+
+  return (
+    <pixiContainer ref={ref}>
       <pixiGraphics
         draw={(graphics) =>
           graphics
             .clear()
-            .rect(
+            .circle(
               .../** @type {TupleType<number, 2>} */ (
-                Array(2).fill(-dimension * 0.5)
+                Array(2).fill(dimension * 0.5)
               ),
-              .../** @type {TupleType<number, 2>} */ (Array(2).fill(dimension))
+              radius
             )
-            .fill({ color: palette[1] })
-            .stroke({ width: 1, color: 0x00ff00, alignment: 1 })
+            .fill({ color: 0xffffff })
         }
+        filters={[new BlurFilter({ strength: blurFilterStrength })]}
       />
 
-      <pixiGraphics
-        draw={(graphics) =>
-          graphics
-            .clear()
-            .star(
-              .../** @type {TupleType<number, 2>} */ (Array(2).fill(0)),
-              5,
-              dimension * 0.4
-            )
-            .fill({ color: palette[2] })
-            .stroke({ width: 1, color: 0x0000ff, alignment: 1 })
-        }
-      />
+      <pixiSprite texture={texture} />
     </pixiContainer>
   );
 };
@@ -91,24 +103,59 @@ const Home = () => {
     }))
   );
 
+  const ref = useRef(/** @type {pixiJs.Container} */ (undefined));
+
+  useEffect(() => {
+    ref.current.getChildAt(0).setMask({
+      mask: ref.current.getChildAt(1).getChildAt(1)
+    });
+  }, []);
+
+  /** @type {(event: pixiJs.FederatedPointerEvent) => void} */
+  const onPointerMoveHandle = ({ client: { x, y }, currentTarget }) => {
+    const element = currentTarget.getChildAt(1);
+
+    const { width, height } = element.getChildAt(1);
+
+    Object.assign(
+      element,
+      /** @type {pixiJs.ContainerOptions} */ ({
+        position: /** @type {{ x: number; y: number }} */ (
+          Object.fromEntries(
+            Object.entries({ x, y }).map(([key, value], index) => [
+              key,
+              value - [width, height][index] * 0.5
+            ])
+          )
+        )
+      })
+    );
+  };
+
   return (
-    <pixiContainer>
+    <pixiContainer
+      ref={ref}
+      eventMode='static'
+      cursor='pointer'
+      onPointerMove={onPointerMoveHandle}
+    >
+      <Sprite_ />
+
+      <Entity />
+
       <pixiGraphics
         draw={(graphics) =>
           graphics
             .clear()
             .rect(
-              .../** @type {Tuple<number, 2>} */ ([0, 0]),
+              .../** @type {TupleType<number, 2>} */ ([0, 0]),
               .../** @type {TupleType<number, 2>} */ (
                 Object.values(displayDimension)
               )
             )
-            .fill({ color: palette[0] })
             .stroke({ width: 1, color: 0xff0000, alignment: 1 })
         }
       />
-
-      <Entity />
     </pixiContainer>
   );
 };
