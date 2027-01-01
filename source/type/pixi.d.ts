@@ -40,6 +40,10 @@ declare module 'react' {
         'anchor'
       > &
         import('pixi.js').TextOptions;
+      /** Registered at runtime via `@pixi/react` useExtend */
+      pixiView3D: import('@pixi/react').PixiReactElementProps<
+        typeof import('@pixi/3d').View3D
+      >;
     }
   }
 }
