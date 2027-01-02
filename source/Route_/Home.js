@@ -1,53 +1,94 @@
-import { World } from 'miniplex';
-import { useEntities } from 'miniplex-react';
 import { useExtend } from '@pixi/react';
 import { useShallow } from 'zustand/react/shallow';
 import * as pixiJs from 'pixi.js';
-import { Container, Graphics, Assets, Text } from 'pixi.js';
+import { Container, Graphics } from 'pixi.js';
 import { DropShadowFilter } from 'pixi-filters';
-import { useMemo, useRef, useState, useEffect } from 'react';
+import { useMemo, useRef } from 'react';
 import gsap from 'gsap';
-import { PixiPlugin } from 'gsap/PixiPlugin';
-import Physics2DPlugin from 'gsap/Physics2DPlugin';
 import { useGSAP } from '@gsap/react';
-import { uid } from 'uid';
+import { PixiPlugin } from 'gsap/PixiPlugin';
 import niceColorPalettes from 'nice-color-palettes';
 
 import useStore from '#/store/useStore';
 
 /** @import {Tuple as TupleType} from '#/type/tuple' */
 
-/** @typedef {{ x: number; y: number }} vectorType */
-
-/**
- * @typedef {{
- *   key: string;
- *   radius: number;
- *   position: vectorType;
- * }} particleEntityType
- */
-
-gsap.registerPlugin(useGSAP, PixiPlugin, Physics2DPlugin);
+gsap.registerPlugin(useGSAP, PixiPlugin);
 PixiPlugin.registerPIXI(pixiJs);
-
-/** @type {World<particleEntityType>} */
-const world = new World();
 
 const palette = niceColorPalettes[0];
 
-const Text_ = () => {
+const Entity = ({ entityDefinition: { dimension, position } }) => {
   const filters = useMemo(
-    () => [
+    () =>
       new DropShadowFilter({
-        offset: { x: 0, y: 2 },
-        blur: 2,
-        alpha: 0.25
-      })
-    ],
+        offset: { x: 0, y: 5 },
+        blur: 5,
+        alpha: 0.5,
+        antialias: true
+      }),
     []
   );
 
-  useExtend({ Text });
+  useExtend({ Graphics });
+
+  return (
+    <pixiGraphics
+      draw={(graphics) =>
+        graphics
+          .clear()
+          .roundRect(
+            .../** @type {TupleType<number, 2>} */ (
+              Array(2).fill(-dimension * 0.5)
+            ),
+            .../** @type {TupleType<number, 2>} */ (Array(2).fill(dimension)),
+            8
+          )
+          .fill({ color: palette[3] })
+          .stroke({ width: 4, color: 0xffffff, alignment: 1 })
+      }
+      position={position}
+      filters={filters}
+    />
+  );
+};
+
+const Container_ = () => {
+  const entityDefinitionCollecton = useMemo(() => {
+    const dimension = 100;
+
+    return Array.from({ length: 4 }).map((_, index, collection) => {
+      const position = Object.fromEntries(
+        Object.entries({ x: index % collection.length, y: 0 }).map(
+          ([key, value]) => [key, value * (dimension + 40) + dimension * 0.5]
+        )
+      );
+
+      return {
+        index,
+        dimension,
+        position
+      };
+    });
+  }, []);
+
+  const dimension = useMemo(() => {
+    const {
+      dimension,
+      position: { x, y }
+    } = entityDefinitionCollecton.at(-1);
+
+    return Object.fromEntries(
+      Object.entries({ width: x, height: y }).map(([key, value]) => [
+        key,
+        value + dimension * 0.5
+      ])
+    );
+  }, [entityDefinitionCollecton]);
+
+  useExtend({ Container, Graphics });
+
+  const ref = useRef(/** @type {pixiJs.Container} */ (undefined));
 
   const { displayDimension } = useStore(
     useShallow(({ displayDefinition: { dimension } }) => ({
@@ -55,91 +96,62 @@ const Text_ = () => {
     }))
   );
 
-  return (
-    <pixiText
-      text='Click to create confetti'
-      style={{
-        fontFamily: 'Grandstander',
-        fontSize: 56,
-        fontWeight: 'bolder',
-        fill: 0xffffff
-      }}
-      anchor={0.5}
-      position={
-        /** @type {{ x: number; y: number }} */ (
-          Object.fromEntries(
-            Object.values(displayDimension).map((value, index) => [
-              ['x', 'y'][index],
-              value * 0.5
-            ])
-          )
-        )
-      }
-      filters={filters}
-    />
-  );
-};
-
-const ParticleEntity = ({ particleEntity }) => {
-  const { radius, position } = particleEntity;
-
-  const filters = useMemo(
-    () => [
-      new DropShadowFilter({
-        offset: { x: 0, y: 5 },
-        blur: 2,
-        alpha: 0.25,
-        antialias: true
-      })
-    ],
-    []
-  );
-
-  useExtend({ Graphics });
-
-  const ref = useRef(/** @type {pixiJs.Graphics} */ (undefined));
-
   useGSAP(
     () => {
-      gsap.to(ref.current, {
-        keyframes: [
-          {
-            pixi: { scale: gsap.utils.random(0.3, 1) },
-            duration: 0.02,
-            ease: 'power3.out'
-          },
-          {
-            physics2D: {
-              velocity: 'random(500, 1000)',
-              angle: 'random(0, 360)',
-              gravity: 1500
-            },
-            duration: 2,
-            ease: 'none'
-          }
-        ],
-        onComplete: () => world.remove(particleEntity)
+      gsap.to(ref.current.children.slice(1), {
+        keyframes: /** @type {GSAPKeyframeVars} */ ({
+          y: [0, 80, -10, 30, 0].map((value) => {
+            const { height } = dimension;
+
+            return value + height * 0.5;
+          }),
+          ease: 'none',
+          easeEach: 'power2.inOut'
+        }),
+        rotation: 180 * pixiJs.DEG_TO_RAD,
+        duration: 5,
+        stagger: 0.2,
+        ease: 'elastic',
+        repeat: -1,
+        yoyo: true
       });
     },
     { dependencies: [] }
   );
 
   return (
-    <pixiGraphics
+    <pixiContainer
       ref={ref}
-      draw={(graphics) =>
-        graphics
-          .clear()
-          .circle(
-            .../** @type {TupleType<number, 2>} */ (Array(2).fill(0)),
-            radius
+      position={
+        /** @type {{ x: number; y: number }} */ (
+          Object.fromEntries(
+            Object.values(displayDimension).map((value, index) => [
+              ['x', 'y'][index],
+              (value - Object.values(dimension)[index]) * 0.5
+            ])
           )
-          .fill({ color: 0xffffff })
+        )
       }
-      position={position}
-      scale={0}
-      filters={filters}
-    />
+    >
+      <pixiGraphics
+        draw={(graphics) =>
+          graphics
+            .clear()
+            .rect(
+              .../** @type {TupleType<number, 2>} */ (Array(2).fill(0)),
+              .../** @type {TupleType<number, 2>} */ (Object.values(dimension))
+            )
+            .stroke({ width: 0, color: 0x00ff00, alignment: 1 })
+        }
+      />
+
+      {entityDefinitionCollecton.map((entityDefinition) => (
+        <Entity
+          key={entityDefinition.index}
+          entityDefinition={entityDefinition}
+        />
+      ))}
+    </pixiContainer>
   );
 };
 
@@ -152,61 +164,25 @@ const Home = () => {
     }))
   );
 
-  const particleSystem = useEntities(world.with('key'));
-
-  const [fontLoadedFlag, fontLoadedFlagSet] = useState(false);
-
-  useEffect(() => {
-    Assets.load({
-      alias: 'Grandstander',
-      src: '/asset/font/Grandstander-VariableFont_wght.ttf',
-      data: { family: 'Grandstander' }
-    }).then(() => fontLoadedFlagSet(true));
-  }, []);
-
-  /** @type {(event: pixiJs.FederatedPointerEvent) => void} */
-  const onPointerTapHandle = ({ client: { x, y } }) => {
-    Array.from({ length: gsap.utils.random(15, 30) }).map(() => {
-      world.add({
-        key: uid(),
-        radius: gsap.utils.random(20, 40),
-        position: { x, y }
-      });
-    });
-  };
-
   return (
-    fontLoadedFlag && (
-      <pixiContainer
-        eventMode='static'
-        cursor='pointer'
-        onPointerTap={onPointerTapHandle}
-      >
-        <pixiGraphics
-          draw={(graphics) =>
-            graphics
-              .clear()
-              .rect(
-                .../** @type {TupleType<number, 2>} */ (Array(2).fill(0)),
-                .../** @type {TupleType<number, 2>} */ (
-                  Object.values(displayDimension)
-                )
+    <pixiContainer>
+      <pixiGraphics
+        draw={(graphics) =>
+          graphics
+            .clear()
+            .rect(
+              .../** @type {TupleType<number, 2>} */ (Array(2).fill(0)),
+              .../** @type {TupleType<number, 2>} */ (
+                Object.values(displayDimension)
               )
-              .fill({ color: palette[0] })
-              .stroke({ width: 1, color: 0xff0000, alignment: 1 })
-          }
-        />
+            )
+            .fill({ color: palette[0] })
+            .stroke({ width: 1, color: 0xff0000, alignment: 1 })
+        }
+      />
 
-        <Text_ />
-
-        {particleSystem.entities.map((particleEntity) => (
-          <ParticleEntity
-            key={particleEntity.key}
-            particleEntity={particleEntity}
-          />
-        ))}
-      </pixiContainer>
-    )
+      <Container_ />
+    </pixiContainer>
   );
 };
 
